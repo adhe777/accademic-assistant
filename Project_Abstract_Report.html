@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Project Abstract: AI-Powered Academic Assistant</title>
+    <style>
+        body {
+            font-family: "Times New Roman", Times, serif;
+            line-height: 1.6;
+            margin: 40px auto;
+            max-width: 900px;
+            color: #333;
+        }
+        h1, h2, h3 {
+            color: #000;
+            border-bottom: 2px solid #000;
+            padding-bottom: 10px;
+        }
+        h2 {
+            margin-top: 40px;
+        }
+        p {
+            margin-bottom: 15px;
+            text-align: justify;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 20px 0;
+            font-size: 14px;
+        }
+        th, td {
+            border: 1px solid #000;
+            padding: 8px;
+            text-align: left;
+        }
+        th {
+            background-color: #f2f2f2;
+            font-weight: bold;
+        }
+        .figure {
+            text-align: center;
+            margin: 30px 0;
+            page-break-inside: avoid;
+        }
+        img {
+            max-width: 100%;
+            height: auto;
+            border: 1px solid #ddd;
+            padding: 5px;
+        }
+        .caption {
+            font-style: italic;
+            margin-top: 8px;
+            font-weight: bold;
+        }
+        .page-break {
+            page-break-after: always;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Project Abstract & Design Documentation</h1>
+    <h3>Project Title: AI-Powered Academic Assistant System</h3>
+    
+    <h2>1. Project Abstract</h2>
+    <p>
+        The <strong>AI-Powered Academic Assistant System</strong> is a comprehensive, role-based platform designed to bridge the digital divide in educational institutions. In an era where resource accessibility defines academic success, this system provides a unified interface for Students, Teachers, and Administrators to interact, share knowledge, and evaluate performance efficiently.
+    </p>
+    <p>
+        The core architecture integrates a robust backend with an intuitive frontend, facilitated by an intelligent database structure. Key features include secure user authentication (Login), role-specific dashboards, automated document management, and interactive feedback loops. The system employs a "manage-and-retrieve" model where Administrators oversee configuration, Teachers curate content, and Students engage with materials through a responsive interface.
+    </p>
+    <p>
+        This document outlines the technical blueprint of the system, detailing the database schema, entity relationships (ERD), and data flow logic (DFD) that underpin its functionality. It demonstrates a strict adherence to modular design principles, ensuring scalability and security.
+    </p>
+
+    <div class="page-break"></div>
+
+    <h2>2. Database Structure</h2>
+    <p>The following tables define the schema used to persist user data, academic content, and interaction logs.</p>
+
+    <h3>TABLE NAME: tbl_users</h3>
+    <p><strong>Description:</strong> Central repository for storing authentication credentials and profile information for all system actors (Students, Teachers, Admins).</p>
+    <table>
+        <thead>
+            <tr>
+                <th style="width: 10%;">Sl no</th>
+                <th style="width: 25%;">Field</th>
+                <th style="width: 20%;">Type</th>
+                <th>Description</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>1</td>
+                <td>user_id</td>
+                <td>INT</td>
+                <td>Primary Key, Auto-increment. Unique identifier for the user.</td>
+            </tr>
+            <tr>
+                <td>2</td>
+                <td>username</td>
+                <td>VARCHAR(100)</td>
+                <td>Full name of the user.</td>
+            </tr>
+            <tr>
+                <td>3</td>
+                <td>email</td>
+                <td>VARCHAR(150)</td>
+                <td>Unique email address used for login.</td>
+            </tr>
+            <tr>
+                <td>4</td>
+                <td>password_hash</td>
+                <td>VARCHAR(255)</td>
+                <td>Securely hashed password string.</td>
+            </tr>
+            <tr>
+                <td>5</td>
+                <td>role_type</td>
+                <td>ENUM</td>
+                <td>User classification: 'Admin', 'Teacher', 'Student'.</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <h3>TABLE NAME: tbl_documents</h3>
+    <p><strong>Description:</strong> Stores metadata and paths for academic files uploaded by teachers for distribution.</p>
+    <table>
+        <thead>
+            <tr>
+                <th style="width: 10%;">Sl no</th>
+                <th style="width: 25%;">Field</th>
+                <th style="width: 20%;">Type</th>
+                <th>Description</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>1</td>
+                <td>doc_id</td>
+                <td>INT</td>
+                <td>Primary Key. Unique document ID.</td>
+            </tr>
+            <tr>
+                <td>2</td>
+                <td>title</td>
+                <td>VARCHAR(200)</td>
+                <td>Descriptive title of the document.</td>
+            </tr>
+            <tr>
+                <td>3</td>
+                <td>file_path</td>
+                <td>TEXT</td>
+                <td>System path or URL to the uploaded file.</td>
+            </tr>
+            <tr>
+                <td>4</td>
+                <td>uploaded_by</td>
+                <td>INT</td>
+                <td>Foreign Key referencing tbl_users(user_id).</td>
+            </tr>
+            <tr>
+                <td>5</td>
+                <td>subject_id</td>
+                <td>INT</td>
+                <td>Foreign Key referencing tbl_subjects(subject_id).</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <h3>TABLE NAME: tbl_subjects</h3>
+    <p><strong>Description:</strong> Categorizes content into specific academic subjects.</p>
+    <table>
+        <thead>
+            <tr>
+                <th style="width: 10%;">Sl no</th>
+                <th style="width: 25%;">Field</th>
+                <th style="width: 20%;">Type</th>
+                <th>Description</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>1</td>
+                <td>subject_id</td>
+                <td>INT</td>
+                <td>Primary Key.</td>
+            </tr>
+            <tr>
+                <td>2</td>
+                <td>subject_name</td>
+                <td>VARCHAR(100)</td>
+                <td>Name of the subject (e.g., Mathematics, Computer Science).</td>
+            </tr>
+            <tr>
+                <td>3</td>
+                <td>dept_id</td>
+                <td>INT</td>
+                <td>Foreign Key referencing tbl_departments(dept_id).</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <h3>TABLE NAME: tbl_quiz_results</h3>
+    <p><strong>Description:</strong> Records performance data for students taking quizzes.</p>
+    <table>
+        <thead>
+            <tr>
+                <th style="width: 10%;">Sl no</th>
+                <th style="width: 25%;">Field</th>
+                <th style="width: 20%;">Type</th>
+                <th>Description</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>1</td>
+                <td>result_id</td>
+                <td>INT</td>
+                <td>Primary Key.</td>
+            </tr>
+            <tr>
+                <td>2</td>
+                <td>student_id</td>
+                <td>INT</td>
+                <td>Foreign Key referencing tbl_users(user_id).</td>
+            </tr>
+            <tr>
+                <td>3</td>
+                <td>score_obtained</td>
+                <td>FLOAT</td>
+                <td>Numerical score achieved.</td>
+            </tr>
+            <tr>
+                <td>4</td>
+                <td>attempt_date</td>
+                <td>DATETIME</td>
+                <td>Date and time of quiz completion.</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <div class="page-break"></div>
+
+    <h2>3. Entity Relationship Diagram (ERD)</h2>
+    <p>The simplified Chen Model ER Diagram below illustrates the logical structure of the database, highlighting the central User entity and its relationships with Documents and Quizzes.</p>
+    
+    <div class="figure">
+        <img src="er_diagram.png" alt="ER Diagram">
+        <div class="caption">Figure 1: Entity Relationship Diagram (Chen Model)</div>
+    </div>
+
+    <div class="page-break"></div>
+
+    <h2>4. Data Flow Diagrams (DFD)</h2>
+    
+    <h3>4.1 Level 0: Context Diagram</h3>
+    <p>Represents the high-level interaction between external entities (Student, Teacher, Admin) and the System.</p>
+    <div class="figure">
+        <img src="dfd_level0.png" alt="DFD Level 0">
+        <div class="caption">Figure 2: DFD Level 0 (Context Diagram)</div>
+    </div>
+
+    <h3>4.2 Level 1: Administrator Module</h3>
+    <p>Details the internal flow for the Administrator, including Login branching to management sub-processes and their respective data stores.</p>
+    <div class="figure">
+        <img src="dfd_level1_admin.png" alt="DFD Level 1 Admin">
+        <div class="caption">Figure 3: DFD Level 1 - Administrator Flow</div>
+    </div>
+
+    <h3>4.3 Level 1.2 & 1.3: User Modules</h3>
+    <p>Shows the data flow for Teachers (Level 1.2) and Students (Level 1.3) post-authentication.</p>
+    <div class="figure">
+        <img src="dfd_level1_users.png" alt="DFD Level 1 Users">
+        <div class="caption">Figure 4: DFD Level 1.2 (Teacher) & 1.3 (Student) Flows</div>
+    </div>
+
+</body>
+</html>

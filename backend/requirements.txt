@@ -1,0 +1,12 @@
+fastapi
+uvicorn
+python-multipart
+pydantic[email]
+requests
+motor
+passlib[bcrypt]
+python-jose[cryptography]
+pypdf
+sentence-transformers
+numpy
+faiss-cpu
