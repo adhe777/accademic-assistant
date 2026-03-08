@@ -1,3 +1,9 @@
+# Database
+data/
+mongodb_data/
+*.db
+*.sqlite
+
 # Dependencies
 node_modules/
 **/node_modules/
