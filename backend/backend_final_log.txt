@@ -1,0 +1,68 @@
+INFO:     Started server process [16756]
+INFO:     Waiting for application startup.
+INFO:     Application startup complete.
+INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
+MOCK AIService initialized (Stub mode).
+INFO:     127.0.0.1:57983 - "POST /auth/register HTTP/1.1" 400 Bad Request
+INFO:     127.0.0.1:57983 - "POST /auth/register HTTP/1.1" 400 Bad Request
+INFO:     127.0.0.1:57983 - "POST /auth/register HTTP/1.1" 400 Bad Request
+INFO:     127.0.0.1:62124 - "POST /auth/register HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50179 - "POST /auth/token HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50179 - "OPTIONS /auth/pending-users HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50179 - "OPTIONS /auth/pending-users HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50179 - "GET /auth/pending-users HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50179 - "GET /auth/pending-users HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51811 - "OPTIONS /auth/approve/6995c84e5a1529fc9d1b1cf0 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63400 - "PUT /auth/approve/6995c84e5a1529fc9d1b1cf0 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51481 - "POST /auth/token HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51481 - "OPTIONS /api/context/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51481 - "OPTIONS /api/context/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51481 - "GET /api/context/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51481 - "GET /api/context/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64387 - "OPTIONS /api/query HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49683 - "POST /api/query HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52316 - "POST /api/query HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52798 - "OPTIONS /api/upload HTTP/1.1" 200 OK
+MOCK: Added 6995c8de5a1529fc9d1b1cf1 to index user_6995c84e5a1529fc9d1b1cf0
+INFO:     127.0.0.1:52798 - "POST /api/upload HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52798 - "GET /api/context/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65062 - "POST /api/query HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49371 - "POST /api/query HTTP/1.1" 200 OK
+INFO:     127.0.0.1:56596 - "POST /auth/token HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:63335 - "POST /auth/register HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51857 - "POST /auth/token HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51857 - "GET /auth/pending-users HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51857 - "GET /auth/pending-users HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51857 - "OPTIONS /auth/approve/6995c95e5a1529fc9d1b1cf2 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:51857 - "PUT /auth/approve/6995c95e5a1529fc9d1b1cf2 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64639 - "POST /auth/token HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64639 - "OPTIONS /auth/me HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64639 - "OPTIONS /auth/me HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64639 - "GET /auth/me HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64639 - "GET /auth/me HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64639 - "OPTIONS /api/materials?class_id=Class+A HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64639 - "GET /api/materials?class_id=Class+A HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64639 - "OPTIONS /api/materials?class_id=Class+B HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64639 - "GET /api/materials?class_id=Class+B HTTP/1.1" 200 OK
+MOCK: Added 6995c9bb5a1529fc9d1b1cf3 to index class_Class B
+INFO:     127.0.0.1:55521 - "POST /api/upload HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55521 - "GET /api/materials?class_id=Class+B HTTP/1.1" 200 OK
+INFO:     127.0.0.1:55521 - "GET /api/materials?class_id=Class+B HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52470 - "OPTIONS /auth/token HTTP/1.1" 200 OK
+INFO:     127.0.0.1:52470 - "POST /auth/token HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:65203 - "POST /auth/token HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65203 - "GET /api/context/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:65203 - "GET /api/context/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58586 - "GET /api/context/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58586 - "GET /api/context/status HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49962 - "POST /api/query HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59458 - "POST /auth/token HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59458 - "GET /auth/me HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59458 - "GET /auth/me HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59458 - "GET /api/materials?class_id=Class+A HTTP/1.1" 200 OK
+INFO:     127.0.0.1:49395 - "GET /api/materials?class_id=Class+A HTTP/1.1" 200 OK
+MOCK: Added 6995ca8c5a1529fc9d1b1cf4 to index class_Class B
+INFO:     127.0.0.1:64779 - "POST /api/upload HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64779 - "GET /api/materials?class_id=Class+B HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64779 - "GET /api/materials?class_id=Class+A HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64779 - "GET /api/materials?class_id=Class+B HTTP/1.1" 200 OK

@@ -1,33 +1,43 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, UploadFile, File, Body
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
-from routes import auth_routes, content_routes
+from ocr_service import extract_text_from_file
+from ai_service import ai_service as ai
+from prompts import SYSTEM_PROMPT
+from pydantic import BaseModel
+import shutil
 import os
 
-app = FastAPI(title="AI Academic Assistant (FastAPI + MongoDB)")
+app = FastAPI(title="Academic Assistant - AI Microservice")
 
-# CORS
+# Update CORS to allow requests from the new Node.js backend
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=["http://localhost:5000", "http://localhost:5180", "http://localhost:5181", "http://localhost:5182"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Static
-os.makedirs("uploads", exist_ok=True)
-app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
-
-# Routes
-app.include_router(auth_routes.router, prefix="/auth", tags=["Authentication"])
-app.include_router(content_routes.router, prefix="/api", tags=["Content"]) # Frontend expects /api prefix from previous Django config maybe?
-# Actually, frontend axios reverted to localhost:8000. Let's keep prefix explicit or adjust axios.
-# Previous Django plan had /api. New plan: standard.
-# Let's use /api prefix for content to be safe, or root?
-# Frontend calls /register (auth) and /upload or /query.
-# Let's check frontend calls in next steps. For now, following structure.
+class AIQueryRequest(BaseModel):
+    query: str
+    context: str
+    user_dept: str
+    user_sem: str
 
 @app.get("/")
-def read_root():
-    return {"message": "FastAPI Backend Running with MongoDB isolation"}
+async def root():
+    return {"message": "AI Microservice is running."}
+
+@app.post("/extract-text")
+async def extract_text(file: UploadFile = File(...)):
+    """Receives a file from the Node backend, performs OCR, and returns text."""
+    text = await extract_text_from_file(file)
+    return {"text": text}
+
+@app.post("/generate-answer")
+async def generate_answer(req: AIQueryRequest):
+    """Receives query and required context from the Node backend, generates an AI response."""
+    full_prompt = f"{SYSTEM_PROMPT}\n\n[USER METADATA]\nDEPT: {req.user_dept}\nSEM: {req.user_sem}\n\n[CONTEXT]\n{req.context}\n\n[QUESTION]\n{req.query}"
+    
+    response_text = ai.generate_answer(full_prompt)
+    return {"response": response_text}

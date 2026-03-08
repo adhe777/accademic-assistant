@@ -1,3 +1,76 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+:root {
+    --primary: #4f46e5;
+    --primary-light: #818cf8;
+    --primary-dark: #3730a3;
+    --secondary: #0f172a;
+    --accent: #10b981;
+    --bg-main: #f8fafc;
+    --bg-card: #ffffff;
+    --text-primary: #1e293b;
+    --text-secondary: #64748b;
+    --border-soft: #f1f5f9;
+    --border-medium: #e2e8f0;
+    --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+    --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+    --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1);
+    --glass-bg: rgba(255, 255, 255, 0.7);
+    --glass-border: rgba(255, 255, 255, 0.3);
+}
+
+body {
+    margin: 0;
+    font-family: 'Outfit', 'Inter', system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    background-color: var(--bg-main);
+    color: var(--text-primary);
+}
+
+@layer components {
+    .btn-primary {
+        @apply bg-[var(--primary)] text-white px-6 py-2.5 rounded-xl font-semibold transition-all duration-300 
+               hover:bg-[var(--primary-dark)] hover:shadow-lg hover:shadow-indigo-500/30 active:scale-[0.98] 
+               flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed;
+    }
+
+    .btn-secondary {
+        @apply bg-white border border-[var(--border-medium)] text-[var(--text-primary)] px-6 py-2.5 rounded-xl 
+               font-semibold transition-all duration-300 hover:bg-gray-50 hover:border-[var(--primary-light)] 
+               active:scale-[0.98] flex items-center justify-center gap-2;
+    }
+
+    .card-v2 {
+        @apply bg-[var(--bg-card)] rounded-2xl shadow-[var(--shadow-md)] border border-[var(--border-soft)] 
+               p-8 transition-all duration-500 hover:shadow-[var(--shadow-lg)] hover:-translate-y-1;
+    }
+
+    .input-field-v2 {
+        @apply w-full px-4 py-3 bg-white border border-[var(--border-medium)] rounded-xl 
+               focus:ring-4 focus:ring-indigo-500/10 focus:border-[var(--primary)] outline-none 
+               transition-all duration-300 placeholder:text-gray-400 font-medium;
+    }
+
+    .glass-v2 {
+        @apply bg-[var(--glass-bg)] backdrop-blur-xl border border-[var(--glass-border)] shadow-xl;
+    }
+
+    .text-gradient {
+        @apply bg-clip-text text-transparent bg-gradient-to-r from-indigo-600 to-violet-600;
+    }
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+    width: 6px;
+}
+
+::-webkit-scrollbar-track {
+    @apply bg-gray-100;
+}
+
+::-webkit-scrollbar-thumb {
+    @apply bg-gray-300 rounded-full hover:bg-gray-400;
+}

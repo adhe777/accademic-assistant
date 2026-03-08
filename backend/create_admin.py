@@ -1,6 +1,6 @@
 import requests
 
-URL = "http://localhost:8090/auth/register"
+URL = "http://localhost:8000/auth/register"
 
 def create_admin():
     data = {

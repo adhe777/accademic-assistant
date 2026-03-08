@@ -10,3 +10,5 @@ pypdf
 sentence-transformers
 numpy
 faiss-cpu
+google-generativeai
+python-dotenv

@@ -1,4 +1,4 @@
-import React, { createContext, useState, useEffect, ReactNode, useContext } from 'react';
+import { createContext, useState, useEffect, type ReactNode, useContext } from 'react';
 import { jwtDecode } from 'jwt-decode';
 
 interface User {
@@ -18,15 +18,15 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
-    const [token, setToken] = useState<string | null>(localStorage.getItem('token'));
+    const [token, setToken] = useState<string | null>(sessionStorage.getItem('token'));
     const [user, setUser] = useState<User | null>(() => {
-        const storedToken = localStorage.getItem('token');
+        const storedToken = sessionStorage.getItem('token');
         if (storedToken) {
             try {
                 return jwtDecode<User>(storedToken);
             } catch (error) {
                 console.error("Invalid token", error);
-                localStorage.removeItem('token');
+                sessionStorage.removeItem('token');
                 return null;
             }
         }
@@ -48,12 +48,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }, [token]);
 
     const login = (newToken: string) => {
-        localStorage.setItem('token', newToken);
+        sessionStorage.setItem('token', newToken);
         setToken(newToken);
     };
 
     const logout = () => {
-        localStorage.removeItem('token');
+        sessionStorage.removeItem('token');
         setToken(null);
         setUser(null);
     };

@@ -30,6 +30,7 @@ class UserCreate(UserBase):
     # Profile fields
     full_name: Optional[str] = None
     department: Optional[str] = None
+    semester: Optional[str] = None # Sem 1 to Sem 8
     roll_number: Optional[str] = None
     year_class: Optional[str] = None
     employee_id: Optional[str] = None
@@ -37,6 +38,8 @@ class UserCreate(UserBase):
 class UserInDB(UserBase):
     hashed_password: str
     is_active: bool = True
+    department: Optional[str] = None
+    semester: Optional[str] = None
     # Store ID Card path if needed, or verified status
 
 class Token(BaseModel):
@@ -52,4 +55,8 @@ class TokenData(BaseModel):
 class DocumentCreate(BaseModel):
     title: str
     context_type: str # Syllabus, Personal
+    department: Optional[str] = None
+    semester: Optional[str] = None
     class_id: Optional[str] = None
+    module: Optional[str] = None
+

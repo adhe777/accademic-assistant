@@ -1,0 +1,15 @@
+[dotenv@17.3.1] injecting env (4) from .env -- tip: 🛡️ auth for agents: https://vestauth.com
+Node.js Server is running on port: 5000
+MongoDB connection established successfully
+2026-03-06T09:34:45.681Z - POST /auth/token
+Login Request Body: {
+  "username": "admin@example.com",
+  "password": "admin123"
+}
+Attempting login for: admin@example.com
+User found: admin@example.com, Role: Admin, IsActive: true
+Password match status: true
+2026-03-06T09:34:46.118Z - GET /auth/pending-users
+2026-03-06T09:34:46.128Z - GET /auth/pending-users
+2026-03-06T09:34:49.226Z - GET /auth/users
+2026-03-06T09:34:50.924Z - GET /auth/pending-users

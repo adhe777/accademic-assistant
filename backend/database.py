@@ -1,9 +1,12 @@
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
+from dotenv import load_dotenv
 
-# STRICT ISOLATION: New Database Name
+load_dotenv()
+
+# Load connection string from environment
+MONGO_URL = os.getenv("MONGODB_URI", "mongodb://127.0.0.1:27017")
 DB_NAME = "academic_assistant_db_new"
-MONGO_URL = "mongodb://127.0.0.1:27018" 
 
 client = AsyncIOMotorClient(MONGO_URL)
 db = client[DB_NAME]
