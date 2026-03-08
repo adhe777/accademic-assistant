@@ -38,22 +38,25 @@ const Register = () => {
         <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-indigo-900/20 backdrop-blur-sm"
+            className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/60 backdrop-blur-sm"
         >
             <motion.div
                 initial={{ scale: 0.9, opacity: 0, y: 20 }}
                 animate={{ scale: 1, opacity: 1, y: 0 }}
-                className="bg-white rounded-3xl shadow-2xl p-8 max-w-md w-full text-center relative overflow-hidden"
+                className="bg-[var(--bg-card)] rounded-3xl shadow-2xl p-8 max-w-md w-full text-center relative overflow-hidden border border-[var(--border-soft)]"
+                style={{ boxShadow: '0 0 60px rgba(13,148,136,0.2), 0 30px 60px rgba(0,0,0,0.5)' }}
             >
-                <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-indigo-500 via-purple-500 to-emerald-500" />
-                <div className="w-20 h-20 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-6 text-emerald-600 shadow-inner">
+                <div className="absolute top-0 left-0 w-full h-[3px] bg-gradient-to-r from-teal-600 via-teal-400 to-emerald-500" />
+                <div className="w-20 h-20 bg-teal-500/10 border border-teal-500/20 rounded-full flex items-center justify-center mx-auto mb-6 text-teal-400">
                     <UserPlus size={40} />
                 </div>
-                <h3 className="text-2xl font-black text-gray-900 mb-3 tracking-tight">Request Sent!</h3>
-                Your account request is being processed. An administrator will review your details soon.
+                <h3 className="text-2xl font-black text-white mb-3 tracking-tight">Request Sent!</h3>
+                <p className="text-[var(--text-secondary)] mb-6 text-sm leading-relaxed">
+                    Your account request is being processed. An administrator will review your details soon.
+                </p>
                 <button
                     onClick={() => navigate('/login')}
-                    className="w-full btn-primary !py-4 shadow-xl shadow-indigo-100 group"
+                    className="w-full btn-primary !py-4"
                 >
                     <span>Proceed to Login</span>
                 </button>
@@ -111,225 +114,259 @@ const Register = () => {
 
     return (
         <div className="min-h-screen bg-[var(--bg-main)] flex items-center justify-center p-6 py-16 relative overflow-hidden">
-            {/* Background Decorative Elements */}
-            <div className="absolute top-0 left-0 w-full h-full overflow-hidden -z-10">
-                <div className="absolute top-[-5%] right-[-5%] w-[35%] h-[35%] bg-indigo-500/5 rounded-full blur-[100px]" />
-                <div className="absolute bottom-[-5%] left-[-5%] w-[35%] h-[35%] bg-emerald-500/5 rounded-full blur-[100px]" />
+            {/* Background Glows */}
+            <div className="absolute inset-0 overflow-hidden -z-10">
+                <div className="absolute top-[-5%] right-[-5%] w-[40%] h-[40%] rounded-full blur-[120px] animate-aurora"
+                    style={{ background: 'radial-gradient(ellipse, rgba(124,58,237,0.3) 0%, transparent 70%)' }} />
+                <div className="absolute bottom-[-5%] left-[-5%] w-[40%] h-[40%] rounded-full blur-[120px] animate-aurora"
+                    style={{ background: 'radial-gradient(ellipse, rgba(236,72,153,0.2) 0%, transparent 70%)', animationDelay: '-4s' }} />
+                {/* Grid */}
+                <div className="absolute inset-0" style={{
+                    backgroundImage: 'linear-gradient(rgba(124,58,237,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(124,58,237,0.03) 1px, transparent 1px)',
+                    backgroundSize: '50px 50px'
+                }} />
             </div>
 
             <motion.div
-                initial={{ opacity: 0, scale: 0.98 }}
+                initial={{ opacity: 0, scale: 0.97 }}
                 animate={{ opacity: 1, scale: 1 }}
-                transition={{ duration: 0.6 }}
+                transition={{ duration: 0.5 }}
                 className="w-full max-w-2xl"
             >
+                {/* Header */}
                 <div className="text-center mb-10">
                     <motion.div
                         initial={{ y: -20, opacity: 0 }}
                         animate={{ y: 0, opacity: 1 }}
-                        className="inline-flex items-center justify-center w-16 h-16 bg-white rounded-2xl shadow-xl shadow-indigo-100 mb-6 text-indigo-600 border border-indigo-50"
+                        className="inline-flex items-center justify-center w-16 h-16 rounded-2xl mb-6 relative animate-pulse-glow"
+                        style={{ background: 'linear-gradient(135deg, #7c3aed, #a855f7, #ec4899)', boxShadow: '0 0 40px rgba(124,58,237,0.5)', color: 'white' }}
                     >
-                        <UserPlus size={32} strokeWidth={1.5} />
+                        <UserPlus size={30} strokeWidth={1.5} />
                     </motion.div>
-                    <h2 className="text-4xl font-black text-slate-900 tracking-tight mb-3">Create <span className="text-gradient">Account</span></h2>
-                    <p className="text-slate-500 font-medium">Join our academic community</p>
+                    <h2 className="text-4xl font-black text-white tracking-tight mb-3">
+                        Create <span className="text-gradient">Account</span>
+                    </h2>
+                    <p className="text-[var(--text-secondary)] font-medium">Join our academic community</p>
                 </div>
 
-                <div className="card-v2 glass-v2 !p-10 relative overflow-hidden">
-                    <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-indigo-500 via-violet-500 to-emerald-500 opacity-80" />
+                {/* Card */}
+                <div className="relative rounded-2xl overflow-hidden"
+                    style={{ background: 'linear-gradient(135deg, rgba(13,17,23,0.97), rgba(17,24,39,0.97))', border: '1px solid rgba(124,58,237,0.18)', boxShadow: '0 24px 60px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.03)' }}>
+                    <div className="h-[3px] w-full" style={{ background: 'linear-gradient(90deg, #7c3aed, #a855f7, #ec4899, #7c3aed)', backgroundSize: '200% 100%' }} />
 
-                    <div className="flex p-1.5 bg-slate-100/50 rounded-2xl mb-10 space-x-1 border border-slate-200/50">
-                        <button
-                            type="button"
-                            className={`flex-1 flex items-center justify-center gap-2.5 py-3.5 rounded-xl font-bold transition-all duration-300 ${role === 'Student' ? 'bg-white text-indigo-600 shadow-md transform scale-[1.02]' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-200/30'
-                                }`}
-                            onClick={() => setRole('Student')}
-                        >
-                            <GraduationCap size={20} strokeWidth={2.5} />
-                            Student
-                        </button>
-                        <button
-                            type="button"
-                            className={`flex-1 flex items-center justify-center gap-2.5 py-3.5 rounded-xl font-bold transition-all duration-300 ${role === 'Teacher' ? 'bg-white text-indigo-600 shadow-md transform scale-[1.02]' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-200/30'
-                                }`}
-                            onClick={() => setRole('Teacher')}
-                        >
-                            <Briefcase size={20} strokeWidth={2.5} />
-                            Teacher
-                        </button>
-                    </div>
-
-                    {error && (
-                        <motion.div
-                            initial={{ opacity: 0, height: 0 }}
-                            animate={{ opacity: 1, height: 'auto' }}
-                            className="bg-rose-50 border border-rose-100 text-rose-600 p-4 rounded-xl mb-8 text-sm font-bold flex items-center gap-3 overflow-hidden"
-                        >
-                            <div className="w-2 h-2 bg-rose-500 rounded-full shrink-0" />
-                            {error}
-                        </motion.div>
-                    )}
-
-                    <form onSubmit={handleSubmit} className="space-y-8">
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                            <div className="space-y-2.5">
-                                <label className="text-sm font-bold text-slate-700 ml-1">Username</label>
-                                <div className="relative group">
-                                    <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400 group-focus-within:text-indigo-500 transition-colors">
-                                        <User size={18} strokeWidth={2.5} />
-                                    </div>
-                                    <input name="username" type="text" className="input-field-v2 pl-12" placeholder="e.g. alex_scholar" onChange={handleChange} required />
-                                </div>
-                            </div>
-                            <div className="space-y-2.5">
-                                <label className="text-sm font-bold text-slate-700 ml-1">Full Name</label>
-                                <div className="relative group">
-                                    <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400">
-                                        <IdCard size={18} strokeWidth={2.5} />
-                                    </div>
-                                    <input name="name" type="text" className="input-field-v2 pl-12" placeholder="Enter your full name" onChange={handleChange} required />
-                                </div>
-                            </div>
-                            <div className="space-y-2.5">
-                                <label className="text-sm font-bold text-slate-700 ml-1">Email Address</label>
-                                <div className="relative group">
-                                    <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400">
-                                        <Mail size={18} strokeWidth={2.5} />
-                                    </div>
-                                    <input name="email" type="email" className="input-field-v2 pl-12" placeholder="name@college.edu" onChange={handleChange} required />
-                                </div>
-                            </div>
-                            <div className="space-y-2.5">
-                                <label className="text-sm font-bold text-slate-700 ml-1">Password</label>
-                                <div className="relative group">
-                                    <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400">
-                                        <Lock size={18} strokeWidth={2.5} />
-                                    </div>
-                                    <input name="password" type="password" className="input-field-v2 pl-12" placeholder="••••••••••••" onChange={handleChange} required />
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="space-y-2.5">
-                            <label className="text-sm font-bold text-slate-700 ml-1">Department</label>
-                            <div className="relative group">
-                                <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400">
-                                    <Building size={18} strokeWidth={2.5} />
-                                </div>
-                                <select
-                                    name="department"
-                                    className="input-field-v2 pl-12 appearance-none bg-white cursor-pointer"
-                                    onChange={handleChange}
-                                    required
-                                    value={formData.department}
-                                >
-                                    <option value="" disabled>Select Department</option>
-                                    <option value="BCA">Bachelor of Computer Applications (BCA)</option>
-                                    <option value="BCOM">Bachelor of Commerce (BCOM)</option>
-                                    <option value="BBA">Bachelor of Business Administration (BBA)</option>
-                                    <option value="BSC CYBER FORENSIC">B.Sc. in Cyber Forensic</option>
-                                </select>
-                                <div className="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none text-slate-400">
-                                    <ChevronDown size={18} />
-                                </div>
-                            </div>
-                        </div>
-
-                        <AnimatePresence mode="wait">
-                            <motion.div
-                                key={`${role}-fields`}
-                                initial={{ opacity: 0, y: -20 }}
-                                animate={{ opacity: 1, y: 0 }}
-                                exit={{ opacity: 0, y: -20 }}
-                                className="grid grid-cols-1 md:grid-cols-2 gap-8 overflow-hidden"
+                    <div className="p-10">
+                        {/* Role Tabs */}
+                        <div className="flex p-1 rounded-xl mb-10 space-x-1" style={{ background: 'rgba(124,58,237,0.06)', border: '1px solid rgba(124,58,237,0.15)' }}>
+                            <button
+                                type="button"
+                                className={`flex-1 flex items-center justify-center gap-2.5 py-3 rounded-lg font-bold transition-all duration-300 text-sm`}
+                                style={role === 'Student' ? {
+                                    background: 'linear-gradient(135deg, rgba(124,58,237,0.2), rgba(168,85,247,0.1))',
+                                    color: '#a78bfa',
+                                    border: '1px solid rgba(124,58,237,0.3)',
+                                    boxShadow: '0 0 15px rgba(124,58,237,0.15)'
+                                } : { color: 'var(--text-muted)' }}
+                                onClick={() => setRole('Student')}
                             >
-                                {role === 'Student' && (
+                                <GraduationCap size={18} strokeWidth={2} />
+                                Student
+                            </button>
+                            <button
+                                type="button"
+                                className={`flex-1 flex items-center justify-center gap-2.5 py-3 rounded-lg font-bold transition-all duration-300 text-sm`}
+                                style={role === 'Teacher' ? {
+                                    background: 'linear-gradient(135deg, rgba(236,72,153,0.15), rgba(244,114,182,0.08))',
+                                    color: '#f472b6',
+                                    border: '1px solid rgba(236,72,153,0.3)',
+                                    boxShadow: '0 0 15px rgba(236,72,153,0.1)'
+                                } : { color: 'var(--text-muted)' }}
+                                onClick={() => setRole('Teacher')}
+                            >
+                                <Briefcase size={18} strokeWidth={2} />
+                                Teacher
+                            </button>
+                        </div>
+
+                        {error && (
+                            <motion.div
+                                initial={{ opacity: 0, height: 0 }}
+                                animate={{ opacity: 1, height: 'auto' }}
+                                className="bg-rose-500/10 border border-rose-500/20 text-rose-400 p-4 rounded-xl mb-8 text-sm font-bold flex items-center gap-3 overflow-hidden"
+                            >
+                                <div className="w-2 h-2 bg-rose-500 rounded-full shrink-0" />
+                                {error}
+                            </motion.div>
+                        )}
+
+                        <form onSubmit={handleSubmit} className="space-y-8">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                                <div className="space-y-2.5">
+                                    <label className="text-sm font-bold text-[var(--text-secondary)] ml-1">Username</label>
+                                    <div className="relative group">
+                                        <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-600">
+                                            <User size={18} strokeWidth={2.5} />
+                                        </div>
+                                        <input name="username" type="text" className="input-field-v2 pl-12" placeholder="e.g. alex_scholar" onChange={handleChange} required />
+                                    </div>
+                                </div>
+                                <div className="space-y-2.5">
+                                    <label className="text-sm font-bold text-[var(--text-secondary)] ml-1">Full Name</label>
+                                    <div className="relative group">
+                                        <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-600">
+                                            <IdCard size={18} strokeWidth={2.5} />
+                                        </div>
+                                        <input name="name" type="text" className="input-field-v2 pl-12" placeholder="Enter your full name" onChange={handleChange} required />
+                                    </div>
+                                </div>
+                                <div className="space-y-2.5">
+                                    <label className="text-sm font-bold text-[var(--text-secondary)] ml-1">Email Address</label>
+                                    <div className="relative group">
+                                        <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-600">
+                                            <Mail size={18} strokeWidth={2.5} />
+                                        </div>
+                                        <input name="email" type="email" className="input-field-v2 pl-12" placeholder="name@college.edu" onChange={handleChange} required />
+                                    </div>
+                                </div>
+                                <div className="space-y-2.5">
+                                    <label className="text-sm font-bold text-[var(--text-secondary)] ml-1">Password</label>
+                                    <div className="relative group">
+                                        <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-600">
+                                            <Lock size={18} strokeWidth={2.5} />
+                                        </div>
+                                        <input name="password" type="password" className="input-field-v2 pl-12" placeholder="••••••••••••" onChange={handleChange} required />
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="space-y-2.5">
+                                <label className="text-sm font-bold text-[var(--text-secondary)] ml-1">Department</label>
+                                <div className="relative group">
+                                    <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-600">
+                                        <Building size={18} strokeWidth={2.5} />
+                                    </div>
+                                    <select
+                                        name="department"
+                                        className="input-field-v2 pl-12 appearance-none cursor-pointer"
+                                        onChange={handleChange}
+                                        required
+                                        value={formData.department}
+                                    >
+                                        <option value="" disabled className="bg-[#162032]">Select Department</option>
+                                        <option value="BCA" className="bg-[#162032]">Bachelor of Computer Applications (BCA)</option>
+                                        <option value="BCOM" className="bg-[#162032]">Bachelor of Commerce (BCOM)</option>
+                                        <option value="BBA" className="bg-[#162032]">Bachelor of Business Administration (BBA)</option>
+                                        <option value="BSC CYBER FORENSIC" className="bg-[#162032]">B.Sc. in Cyber Forensic</option>
+                                    </select>
+                                    <div className="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none text-slate-600">
+                                        <ChevronDown size={18} />
+                                    </div>
+                                </div>
+                            </div>
+
+                            <AnimatePresence mode="wait">
+                                <motion.div
+                                    key={`${role}-fields`}
+                                    initial={{ opacity: 0, y: -15 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    exit={{ opacity: 0, y: -15 }}
+                                    className="grid grid-cols-1 md:grid-cols-2 gap-8 overflow-hidden"
+                                >
+                                    {role === 'Student' && (
+                                        <>
+                                            <div className="space-y-2.5">
+                                                <label className="text-sm font-bold text-[var(--text-secondary)] ml-1">Roll Number</label>
+                                                <input name="roll_number" type="text" className="input-field-v2" placeholder="e.g. 2024CS01" onChange={handleChange} required />
+                                            </div>
+                                            <div className="space-y-2.5">
+                                                <label className="text-sm font-bold text-[var(--text-secondary)] ml-1">Academic Year</label>
+                                                <input name="year_class" type="text" className="input-field-v2" placeholder="e.g. 1st Year" onChange={handleChange} required />
+                                            </div>
+                                        </>
+                                    )}
+                                    {role === 'Teacher' && (
+                                        <div className="space-y-2.5">
+                                            <label className="text-sm font-bold text-[var(--text-secondary)] ml-1">Employee ID</label>
+                                            <input name="employee_id" type="text" className="input-field-v2" placeholder="e.g. FAC8890" onChange={handleChange} required />
+                                        </div>
+                                    )}
+                                    <div className="space-y-2.5 md:col-span-2">
+                                        <label className="text-sm font-bold text-[var(--text-secondary)] ml-1">Semester</label>
+                                        <div className="relative">
+                                            <select
+                                                name="semester"
+                                                className="input-field-v2 appearance-none cursor-pointer"
+                                                onChange={handleChange}
+                                                required
+                                                value={formData.semester}
+                                            >
+                                                <option value="" disabled className="bg-[#162032]">Select Semester</option>
+                                                {[1, 2, 3, 4, 5, 6, 7, 8].map(num => (
+                                                    <option key={num} value={`Sem ${num}`} className="bg-[#162032]">Semester {num}</option>
+                                                ))}
+                                            </select>
+                                            <div className="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none text-slate-600">
+                                                <ChevronDown size={18} />
+                                            </div>
+                                        </div>
+                                    </div>
+                                </motion.div>
+                            </AnimatePresence>
+
+                            {/* ID Card Upload */}
+                            <div className="space-y-2.5">
+                                <label className="text-sm font-bold text-[var(--text-secondary)] ml-1">ID Card</label>
+                                <label className="flex flex-col items-center justify-center w-full h-36 border-2 border-dashed rounded-2xl cursor-pointer group transition-all duration-300"
+                                    style={{ borderColor: 'rgba(124,58,237,0.25)', background: 'rgba(124,58,237,0.04)' }}
+                                    onMouseEnter={e => (e.currentTarget.style.borderColor = 'rgba(124,58,237,0.5)')}
+                                    onMouseLeave={e => (e.currentTarget.style.borderColor = 'rgba(124,58,237,0.25)')}
+                                >
+                                    <div className="flex flex-col items-center justify-center pt-5 pb-6">
+                                        <motion.div
+                                            animate={{ y: file ? 0 : [0, -5, 0] }}
+                                            transition={{ repeat: Infinity, duration: 2 }}
+                                        >
+                                            <Upload className={`w-10 h-10 mb-4 transition-colors duration-500`}
+                                                style={{ color: file ? '#a78bfa' : 'rgba(124,58,237,0.4)' }} />
+                                        </motion.div>
+                                        <p className="mb-2 text-sm text-[var(--text-secondary)]">
+                                            <span className="font-black text-[var(--text-primary)]">{file ? file.name : 'Upload ID Card Photo'}</span>
+                                        </p>
+                                        <p className="text-[10px] font-bold text-slate-600 uppercase tracking-widest">PNG or JPG • Max 5MB</p>
+                                    </div>
+                                    <input type="file" accept="image/*" className="hidden" onChange={handleFileChange} required />
+                                </label>
+                            </div>
+
+                            <motion.button
+                                whileHover={{ scale: 1.01 }}
+                                whileTap={{ scale: 0.99 }}
+                                type="submit"
+                                disabled={loading}
+                                className="btn-primary w-full !py-4 !mt-10"
+                            >
+                                {loading ? (
+                                    <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                                ) : (
                                     <>
-                                        <div className="space-y-2.5">
-                                            <label className="text-sm font-bold text-slate-700 ml-1">Roll Number</label>
-                                            <input name="roll_number" type="text" className="input-field-v2" placeholder="e.g. 2024CS01" onChange={handleChange} required />
-                                        </div>
-                                        <div className="space-y-2.5">
-                                            <label className="text-sm font-bold text-slate-700 ml-1">Academic Year</label>
-                                            <input name="year_class" type="text" className="input-field-v2" placeholder="e.g. 1st Year" onChange={handleChange} required />
-                                        </div>
+                                        <span>Create Account</span>
+                                        <UserPlus size={20} />
                                     </>
                                 )}
-                                {role === 'Teacher' && (
-                                    <div className="space-y-2.5">
-                                        <label className="text-sm font-bold text-slate-700 ml-1">Employee ID</label>
-                                        <input name="employee_id" type="text" className="input-field-v2" placeholder="e.g. FAC8890" onChange={handleChange} required />
-                                    </div>
-                                )}
-                                <div className="space-y-2.5 md:col-span-2">
-                                    <label className="text-sm font-bold text-slate-700 ml-1">Semester</label>
-                                    <div className="relative">
-                                        <select
-                                            name="semester"
-                                            className="input-field-v2 appearance-none bg-white font-semibold cursor-pointer"
-                                            onChange={handleChange}
-                                            required
-                                            value={formData.semester}
-                                        >
-                                            <option value="" disabled>Select Semester</option>
-                                            {[1, 2, 3, 4, 5, 6, 7, 8].map(num => (
-                                                <option key={num} value={`Sem ${num}`}>Semester {num}</option>
-                                            ))}
-                                        </select>
-                                        <div className="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none text-slate-400">
-                                            <ChevronDown size={18} />
-                                        </div>
-                                    </div>
-                                </div>
-                            </motion.div>
-                        </AnimatePresence>
+                            </motion.button>
+                        </form>
 
-                        <div className="space-y-2.5">
-                            <label className="text-sm font-bold text-slate-700 ml-1">ID Card</label>
-                            <label className="flex flex-col items-center justify-center w-full h-40 border-2 border-dashed border-slate-200 rounded-2xl bg-slate-50/50 hover:bg-white hover:border-indigo-400 hover:shadow-xl transition-all duration-500 cursor-pointer group">
-                                <div className="flex flex-col items-center justify-center pt-5 pb-6">
-                                    <motion.div
-                                        animate={{ y: file ? 0 : [0, -4, 0] }}
-                                        transition={{ repeat: Infinity, duration: 2 }}
-                                    >
-                                        <Upload className={`w-10 h-10 mb-4 ${file ? 'text-emerald-500' : 'text-slate-400 group-hover:text-indigo-500'} transition-colors duration-500`} />
-                                    </motion.div>
-                                    <p className="mb-2 text-sm text-slate-600">
-                                        <span className="font-black">{file ? file.name : 'Upload ID Card Photo'}</span>
-                                    </p>
-                                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">PNG or JPG • Max 5MB</p>
-                                </div>
-                                <input type="file" accept="image/*" className="hidden" onChange={handleFileChange} required />
-                            </label>
+                        <div className="mt-8 pt-5 border-t text-center" style={{ borderColor: 'rgba(124,58,237,0.12)' }}>
+                            <p className="text-sm text-[var(--text-secondary)] font-medium">
+                                Already have an account?
+                                <Link to="/login" className="ml-2 font-bold transition-colors" style={{ color: '#a78bfa' }}
+                                    onMouseEnter={e => (e.currentTarget.style.color = '#c4b5fd')}
+                                    onMouseLeave={e => (e.currentTarget.style.color = '#a78bfa')}>Login Here</Link>
+                            </p>
                         </div>
-
-                        <motion.button
-                            whileHover={{ scale: 1.01 }}
-                            whileTap={{ scale: 0.99 }}
-                            type="submit"
-                            disabled={loading}
-                            className="btn-primary w-full !py-4 !mt-10 shadow-xl shadow-indigo-100/50 group"
-                        >
-                            {loading ? (
-                                <div className="w-6 h-6 border-3 border-white/30 border-t-white rounded-full animate-spin" />
-                            ) : (
-                                <>
-                                    <span>Create Account</span>
-                                    <UserPlus size={22} className="group-hover:translate-x-1 transition-transform" />
-                                </>
-                            )}
-                        </motion.button>
-                    </form>
-
-                    <div className="mt-12 pt-8 border-t border-slate-100 text-center">
-                        <p className="text-sm text-slate-500 font-semibold">
-                            Already have an account?
-                            <Link to="/login" className="text-indigo-600 hover:text-indigo-500 ml-2 font-black transition-colors">Login Here</Link>
-                        </p>
                     </div>
                 </div>
 
-                <p className="text-center mt-8 text-[10px] text-slate-400 font-bold uppercase tracking-widest">
+                <p className="text-center mt-8 text-[10px] text-slate-600 font-bold uppercase tracking-widest">
                     &copy; 2026 Academic Assistant. All rights reserved.
                 </p>
             </motion.div>

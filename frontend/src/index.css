@@ -1,76 +1,297 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
-    --primary: #4f46e5;
-    --primary-light: #818cf8;
-    --primary-dark: #3730a3;
-    --secondary: #0f172a;
-    --accent: #10b981;
-    --bg-main: #f8fafc;
-    --bg-card: #ffffff;
-    --text-primary: #1e293b;
-    --text-secondary: #64748b;
-    --border-soft: #f1f5f9;
-    --border-medium: #e2e8f0;
-    --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-    --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1);
-    --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1);
-    --glass-bg: rgba(255, 255, 255, 0.7);
-    --glass-border: rgba(255, 255, 255, 0.3);
+    /* Aurora Deep Space Palette */
+    --primary: #7c3aed;
+    --primary-light: #a78bfa;
+    --primary-dark: #5b21b6;
+    --secondary: #ec4899;
+    --accent: #06b6d4;
+    --accent-warm: #f59e0b;
+
+    /* Backgrounds - Deep Space */
+    --bg-main: #050810;
+    --bg-card: #0d1117;
+    --bg-card-2: #111827;
+    --bg-card-3: #161d2e;
+
+    /* Text */
+    --text-primary: #f1f5f9;
+    --text-secondary: #94a3b8;
+    --text-muted: #475569;
+
+    /* Borders */
+    --border-soft: rgba(124, 58, 237, 0.12);
+    --border-medium: rgba(124, 58, 237, 0.22);
+    --border-glow: rgba(167, 139, 250, 0.3);
+
+    /* Shadows */
+    --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.5);
+    --shadow-md: 0 4px 20px rgba(0, 0, 0, 0.6);
+    --shadow-lg: 0 10px 40px rgba(0, 0, 0, 0.7);
+    --shadow-purple: 0 0 40px rgba(124, 58, 237, 0.15);
+    --shadow-pink: 0 0 40px rgba(236, 72, 153, 0.1);
+
+    /* Glass */
+    --glass-bg: rgba(13, 17, 23, 0.85);
+    --glass-border: rgba(124, 58, 237, 0.15);
+}
+
+* {
+    box-sizing: border-box;
 }
 
 body {
     margin: 0;
-    font-family: 'Outfit', 'Inter', system-ui, sans-serif;
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
     background-color: var(--bg-main);
     color: var(--text-primary);
+    background-image:
+        radial-gradient(ellipse at 20% 50%, rgba(124, 58, 237, 0.06) 0%, transparent 50%),
+        radial-gradient(ellipse at 80% 20%, rgba(236, 72, 153, 0.06) 0%, transparent 50%),
+        radial-gradient(ellipse at 60% 80%, rgba(6, 182, 212, 0.04) 0%, transparent 50%);
+    background-attachment: fixed;
 }
 
 @layer components {
+
+    /* ─── Buttons ─── */
     .btn-primary {
-        @apply bg-[var(--primary)] text-white px-6 py-2.5 rounded-xl font-semibold transition-all duration-300 
-               hover:bg-[var(--primary-dark)] hover:shadow-lg hover:shadow-indigo-500/30 active:scale-[0.98] 
-               flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed;
+        @apply relative overflow-hidden px-6 py-2.5 rounded-xl font-bold transition-all duration-300 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm;
+        background: linear-gradient(135deg, #7c3aed, #a855f7, #ec4899);
+        box-shadow: 0 4px 20px rgba(124, 58, 237, 0.4), 0 0 0 1px rgba(167, 139, 250, 0.2);
+    }
+
+    .btn-primary::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(135deg, #6d28d9, #9333ea, #db2777);
+        opacity: 0;
+        transition: opacity 0.3s;
+    }
+
+    .btn-primary:hover::before {
+        opacity: 1;
+    }
+
+    .btn-primary:hover {
+        box-shadow: 0 6px 30px rgba(124, 58, 237, 0.6), 0 0 0 1px rgba(167, 139, 250, 0.4);
+        transform: translateY(-1px);
+    }
+
+    .btn-primary:active {
+        transform: scale(0.98);
     }
 
     .btn-secondary {
-        @apply bg-white border border-[var(--border-medium)] text-[var(--text-primary)] px-6 py-2.5 rounded-xl 
-               font-semibold transition-all duration-300 hover:bg-gray-50 hover:border-[var(--primary-light)] 
-               active:scale-[0.98] flex items-center justify-center gap-2;
+        @apply bg-[var(--bg-card-2)] border text-[var(--text-primary)] px-6 py-2.5 rounded-xl font-bold transition-all duration-300 flex items-center justify-center gap-2 text-sm;
+        border-color: var(--border-soft);
     }
 
+    .btn-secondary:hover {
+        border-color: var(--border-glow);
+        background: var(--bg-card-3);
+        box-shadow: 0 0 20px rgba(124, 58, 237, 0.1);
+    }
+
+    .btn-danger {
+        @apply px-6 py-2.5 rounded-xl font-bold transition-all duration-300 flex items-center justify-center gap-2 text-white text-sm;
+        background: linear-gradient(135deg, #dc2626, #ef4444);
+        box-shadow: 0 4px 15px rgba(220, 38, 38, 0.3);
+    }
+
+    .btn-danger:hover {
+        box-shadow: 0 4px 25px rgba(220, 38, 38, 0.5);
+        transform: translateY(-1px);
+    }
+
+    /* ─── Cards ─── */
     .card-v2 {
-        @apply bg-[var(--bg-card)] rounded-2xl shadow-[var(--shadow-md)] border border-[var(--border-soft)] 
-               p-8 transition-all duration-500 hover:shadow-[var(--shadow-lg)] hover:-translate-y-1;
+        @apply relative rounded-2xl p-8 transition-all duration-500;
+        background: var(--bg-card);
+        border: 1px solid var(--border-soft);
+        box-shadow: var(--shadow-md);
     }
 
+    .card-v2::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        background: linear-gradient(135deg, rgba(124, 58, 237, 0.03), transparent 60%);
+        pointer-events: none;
+    }
+
+    .card-v2:hover {
+        border-color: var(--border-medium);
+        box-shadow: var(--shadow-lg), var(--shadow-purple);
+        transform: translateY(-2px);
+    }
+
+    .card-glow {
+        @apply card-v2;
+        border-color: var(--border-medium);
+        box-shadow: var(--shadow-md), var(--shadow-purple);
+    }
+
+    /* ─── Inputs ─── */
     .input-field-v2 {
-        @apply w-full px-4 py-3 bg-white border border-[var(--border-medium)] rounded-xl 
-               focus:ring-4 focus:ring-indigo-500/10 focus:border-[var(--primary)] outline-none 
-               transition-all duration-300 placeholder:text-gray-400 font-medium;
+        @apply w-full px-4 py-3 rounded-xl outline-none transition-all duration-300 font-medium text-sm;
+        background: var(--bg-card-2);
+        border: 1px solid var(--border-soft);
+        color: var(--text-primary);
     }
 
+    .input-field-v2::placeholder {
+        color: var(--text-muted);
+    }
+
+    .input-field-v2:focus {
+        border-color: rgba(124, 58, 237, 0.6);
+        box-shadow: 0 0 0 4px rgba(124, 58, 237, 0.1), 0 0 20px rgba(124, 58, 237, 0.08);
+        background: var(--bg-card-3);
+    }
+
+    /* ─── Glass ─── */
     .glass-v2 {
-        @apply bg-[var(--glass-bg)] backdrop-blur-xl border border-[var(--glass-border)] shadow-xl;
+        background: var(--glass-bg);
+        backdrop-filter: blur(24px);
+        -webkit-backdrop-filter: blur(24px);
+        border: 1px solid var(--glass-border);
+        box-shadow: 0 8px 40px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.03);
     }
 
+    /* ─── Text ─── */
     .text-gradient {
-        @apply bg-clip-text text-transparent bg-gradient-to-r from-indigo-600 to-violet-600;
+        @apply bg-clip-text text-transparent;
+        background-image: linear-gradient(135deg, #a78bfa, #c084fc, #f472b6);
+    }
+
+    .text-gradient-cyan {
+        @apply bg-clip-text text-transparent;
+        background-image: linear-gradient(135deg, #22d3ee, #818cf8);
+    }
+
+    /* ─── Badges ─── */
+    .badge-purple {
+        @apply inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold;
+        background: rgba(124, 58, 237, 0.15);
+        color: #a78bfa;
+        border: 1px solid rgba(124, 58, 237, 0.25);
+    }
+
+    .badge-pink {
+        @apply inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold;
+        background: rgba(236, 72, 153, 0.12);
+        color: #f472b6;
+        border: 1px solid rgba(236, 72, 153, 0.2);
+    }
+
+    .badge-cyan {
+        @apply inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold;
+        background: rgba(6, 182, 212, 0.12);
+        color: #22d3ee;
+        border: 1px solid rgba(6, 182, 212, 0.2);
+    }
+
+    .badge-emerald {
+        @apply inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold;
+        background: rgba(16, 185, 129, 0.12);
+        color: #34d399;
+        border: 1px solid rgba(16, 185, 129, 0.2);
+    }
+
+    /* ─── Scrollbar ─── */
+    .custom-scrollbar {
+        scrollbar-width: thin;
+        scrollbar-color: rgba(124, 58, 237, 0.3) transparent;
+    }
+
+    /* ─── Stat Card ─── */
+    .stat-card {
+        @apply relative rounded-2xl p-5 overflow-hidden transition-all duration-500;
+        background: var(--bg-card-2);
+        border: 1px solid var(--border-soft);
+    }
+
+    .stat-card:hover {
+        border-color: var(--border-medium);
+        transform: translateY(-2px);
     }
 }
 
-/* Custom Scrollbar */
+/* ─── Scrollbar ─── */
 ::-webkit-scrollbar {
-    width: 6px;
+    width: 5px;
+    height: 5px;
 }
 
 ::-webkit-scrollbar-track {
-    @apply bg-gray-100;
+    background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-    @apply bg-gray-300 rounded-full hover:bg-gray-400;
+    background: rgba(124, 58, 237, 0.25);
+    border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: rgba(124, 58, 237, 0.5);
+}
+
+/* ─── Animations ─── */
+@keyframes pulse-glow {
+
+    0%,
+    100% {
+        box-shadow: 0 0 12px rgba(124, 58, 237, 0.3);
+    }
+
+    50% {
+        box-shadow: 0 0 25px rgba(124, 58, 237, 0.6), 0 0 50px rgba(124, 58, 237, 0.2);
+    }
+}
+
+@keyframes aurora {
+
+    0%,
+    100% {
+        opacity: 0.4;
+        transform: scale(1) rotate(0deg);
+    }
+
+    50% {
+        opacity: 0.7;
+        transform: scale(1.1) rotate(3deg);
+    }
+}
+
+@keyframes float {
+
+    0%,
+    100% {
+        transform: translateY(0px);
+    }
+
+    50% {
+        transform: translateY(-6px);
+    }
+}
+
+.animate-pulse-glow {
+    animation: pulse-glow 3s ease-in-out infinite;
+}
+
+.animate-aurora {
+    animation: aurora 8s ease-in-out infinite;
+}
+
+.animate-float {
+    animation: float 4s ease-in-out infinite;
 }
