@@ -3,9 +3,94 @@ const router = express.Router();
 const multer = require('multer');
 const axios = require('axios');
 const Document = require('../models/Document');
+const Subject = require('../models/Subject');
+const User = require('../models/User');
 const auth = require('../middleware/auth');
-
+const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
+const Bookmark = require('../models/Bookmark');
+const AIHistory = require('../models/AIHistory');
+const ActivityLog = require('../models/ActivityLog');
+
+// Helper: fire-and-forget activity log
+async function logActivity(student, actionType, resourceId, subject) {
+    try {
+        await new ActivityLog({
+            student_id: student._id,
+            student_email: student.email,
+            action_type: actionType,
+            resource_id: resourceId || null,
+            subject: subject || null,
+            course: student.department || 'Unknown',
+            semester: student.semester || 'Unknown',
+        }).save();
+    } catch (e) { console.error('ActivityLog error:', e.message); }
+}
+
+// --- Subject Routes ---
+
+// Get subjects for a course and semester
+router.get('/subjects', auth, async (req, res) => {
+    try {
+        const { course_id, semester_id } = req.query;
+        if (!course_id || !semester_id) return res.status(400).json({ detail: "course_id and semester_id required" });
+        const subjects = await Subject.find({ course_id, semester_id }).sort({ name: 1 });
+        // Log subject access for students
+        if (req.user.role === 'Student') {
+            const user = await User.findOne({ email: req.user.sub });
+            if (user) logActivity(user, 'subject_access', course_id, null);
+        }
+        res.json(subjects);
+    } catch (err) {
+        res.status(500).send("Server Error");
+    }
+});
+
+// Create subject (Teacher or HOD)
+router.post('/subjects', auth, async (req, res) => {
+    if (!['Teacher', 'HOD'].includes(req.user.role)) return res.status(403).json({ detail: "Teacher or HOD access required" });
+    try {
+        const { name, course_id, semester_id } = req.body;
+        console.log("Subject Creation Request:", { name, course_id, semester_id, teacher: req.user.sub });
+        
+        if (!name || !course_id || !semester_id) {
+            return res.status(400).json({ detail: "Name, Course ID, and Semester ID are required" });
+        }
+
+        let subject = await Subject.findOne({ name, course_id, semester_id });
+        if (subject) return res.status(400).json({ detail: "Subject folder already exists" });
+
+        subject = new Subject({ name, course_id, semester_id, created_by: req.user.sub });
+        await subject.save();
+        res.json(subject);
+    } catch (err) {
+        console.error("Error creating subject:", err);
+        res.status(500).json({ detail: "Server Error: " + err.message });
+    }
+});
+
+// Delete subject (Teacher or HOD, if they created it)
+router.delete('/subjects/:id', auth, async (req, res) => {
+    if (!['Teacher', 'HOD'].includes(req.user.role)) return res.status(403).json({ detail: "Teacher or HOD access required" });
+    try {
+        const subject = await Subject.findById(req.params.id);
+        if (!subject) return res.status(404).json({ detail: "Subject not found" });
+        if (subject.created_by !== req.user.sub) return res.status(403).json({ detail: "Unauthorized to delete this folder" });
+
+        // Check if notes are inside
+        const notesExist = await Document.findOne({ subject: subject.name, department: req.query.course_name }); 
+        if (notesExist) {
+            return res.status(400).json({ detail: "Cannot delete folder: Files exist inside this subject." });
+        }
+
+        await Subject.findByIdAndDelete(req.params.id);
+        res.json({ message: "Subject folder deleted" });
+    } catch (err) {
+        console.error("Delete subject error:", err);
+        res.status(500).json({ detail: "Server Error: " + err.message });
+    }
+});
 
 const storage = multer.diskStorage({
     destination: (req, file, cb) => {
@@ -21,46 +106,132 @@ const storage = multer.diskStorage({
 });
 const upload = multer({ storage });
 
-// Upload Document Route
+// Helper for saving document with versioning
+async function saveDocWithVersioning(file, metadata, user_email) {
+    const { department, semester, subject, context_type, title } = metadata;
+
+    // Find if a file with same name exists in same context
+    let existingDoc = await Document.findOne({
+        filename: file.originalname,
+        department,
+        semester,
+        subject
+    }).sort({ version: -1 });
+
+    let version = 1;
+    let version_group = crypto.randomUUID();
+
+    if (existingDoc) {
+        version = existingDoc.version + 1;
+        version_group = existingDoc.version_group;
+    }
+
+    const newDoc = new Document({
+        filename: file.originalname,
+        path: file.path,
+        uploaded_by: user_email,
+        context_type: context_type || 'Syllabus',
+        department,
+        semester,
+        subject,
+        title: title || file.originalname,
+        version,
+        version_group
+    });
+
+    // Proxy file to Python Microservice for OCR extraction
+    const FormData = require('form-data');
+    const formData = new FormData();
+    formData.append('file', fs.createReadStream(file.path));
+
+    try {
+        const ocrResponse = await axios.post(`${process.env.AI_SERVICE_URL}/extract-text`, formData, {
+            headers: formData.getHeaders()
+        });
+        newDoc.extracted_text = ocrResponse.data.text;
+    } catch (ocrError) {
+        console.error("OCR Extraction failed:", ocrError.message);
+        newDoc.extracted_text = "";
+    }
+
+    await newDoc.save();
+    return newDoc;
+}
+
+// Upload Document Route (Single)
 router.post('/upload', auth, upload.single('file'), async (req, res) => {
     try {
-        const { title, context_type, class_context, subject, department, semester } = req.body;
-
         if (!req.file) return res.status(400).json({ detail: "No file uploaded" });
+        const { department, semester, subject } = req.body;
 
-        const newDoc = new Document({
-            filename: req.file.originalname,
-            path: req.file.path,
-            uploaded_by: req.user.sub, // from JWT email
-            context_type,
-            class_context,
-            subject,
-            department,
-            semester,
-            title
-        });
-
-        // Proxy file to Python Microservice for OCR extraction
-        const fs = require('fs');
-        const FormData = require('form-data');
-        const formData = new FormData();
-        formData.append('file', fs.createReadStream(req.file.path));
-
-        try {
-            const ocrResponse = await axios.post(`${process.env.AI_SERVICE_URL}/extract-text`, formData, {
-                headers: formData.getHeaders()
-            });
-            newDoc.extracted_text = ocrResponse.data.text;
-        } catch (ocrError) {
-            console.error("OCR Extraction failed:", ocrError.message);
-            newDoc.extracted_text = ""; // Fallback if OCR fails
+        if (!department || !semester || !subject) {
+            if (req.file) fs.unlinkSync(req.file.path);
+            return res.status(400).json({ detail: "Course, Semester, and Subject are required." });
         }
 
-        await newDoc.save();
-        res.json({ message: "File uploaded and processed successfully", document_id: newDoc._id });
+        const doc = await saveDocWithVersioning(req.file, req.body, req.user.sub);
+        res.json({ message: "File uploaded successfully", document_id: doc._id, version: doc.version });
     } catch (err) {
-        console.error(err.message);
-        res.status(500).send("Server Error");
+        console.error("Upload error:", err.message);
+        if (req.file && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
+        res.status(500).json({ detail: "Server Error: " + err.message });
+    }
+});
+
+// Bulk Upload Route
+router.post('/bulk-upload', auth, upload.array('files', 20), async (req, res) => {
+    try {
+        if (!req.files || req.files.length === 0) return res.status(400).json({ detail: "No files uploaded" });
+        const { department, semester, subject, context_type } = req.body;
+
+        if (!department || !semester || !subject) {
+            req.files.forEach(f => fs.unlinkSync(f.path));
+            return res.status(400).json({ detail: "Course, Semester, and Subject are required." });
+        }
+
+        const results = [];
+        for (const file of req.files) {
+            try {
+                const doc = await saveDocWithVersioning(file, { department, semester, subject, context_type }, req.user.sub);
+                results.push({ filename: file.originalname, id: doc._id, version: doc.version });
+            } catch (err) {
+                console.error(`Failed to process ${file.originalname}:`, err.message);
+                results.push({ filename: file.originalname, error: err.message });
+            }
+        }
+
+        res.json({ message: "Bulk upload completed", results });
+    } catch (err) {
+        console.error("Bulk upload error:", err.message);
+        res.status(500).json({ detail: "Server Error" });
+    }
+});
+
+// Delete Document/Material
+router.delete('/materials/:id', auth, async (req, res) => {
+    try {
+        const doc = await Document.findById(req.params.id);
+        if (!doc) return res.status(404).json({ detail: "Document not found" });
+
+        // Authorization: Teacher can only delete their own; HOD can delete anything in their dept; Admin can delete anything
+        if (req.user.role === 'Teacher' && doc.uploaded_by !== req.user.sub) {
+            return res.status(403).json({ detail: "Unauthorized to delete another teacher's notes" });
+        }
+        if (req.user.role === 'HOD') {
+            // HOD can only delete files from their own department
+            const hod = await User.findOne({ email: req.user.sub });
+            const hodDept = hod && (hod.department || (hod.courses && hod.courses[0]));
+            if (doc.department && hodDept && doc.department !== hodDept) {
+                return res.status(403).json({ detail: "HOD can only delete files from their own department." });
+            }
+        }
+
+        if (fs.existsSync(doc.path)) fs.unlinkSync(doc.path);
+        await Document.findByIdAndDelete(req.params.id);
+        res.json({ message: "File deleted successfully" });
+    } catch (err) {
+        console.error("Delete file error:", err);
+        res.status(500).json({ detail: "Server Error: " + err.message });
     }
 });
 
@@ -72,20 +243,34 @@ router.post('/query', auth, async (req, res) => {
         const role = req.user.role;
 
         // Need user metadata for strict filtering
-        const User = require('../models/User');
         const user = await User.findOne({ email: user_email });
         if (!user) return res.status(404).json({ detail: "User not found" });
 
         let filterQuery = {};
-        if (mode === "SYLLABUS MODE") {
+        if (mode === "Class" || mode === "SYLLABUS MODE") {
             filterQuery.context_type = { $ne: "Personal" };
-            if (target_class) filterQuery.class_context = target_class;
-            if (role === "Student") {
-                filterQuery.department = user.department;
-                filterQuery.semester = user.semester;
+            
+            // Mandatory Selections
+            const targetCourse = req.body.target_class || req.body.department || user.department;
+            const targetSem = req.body.semester || user.semester;
+            
+            if (!targetCourse || !targetSem) {
+                return res.status(400).json({ detail: "Course and Semester must be specified." });
             }
+
+            filterQuery.department = targetCourse;
+            filterQuery.semester = targetSem;
+
+            // Optional Subject filtering but recommended
             if (subject) filterQuery.subject = subject;
-        } else if (mode === "PERSONAL STUDY MODE") {
+
+            // Strict Role Access
+            if (role === "Student" && targetCourse !== user.department) {
+                return res.status(403).json({ detail: "You can only access notes for your assigned course." });
+            } else if ((role === "Teacher" || role === "HOD") && targetCourse && !user.courses.includes(targetCourse)) {
+                return res.status(403).json({ detail: "Not authorized for this course context" });
+            }
+        } else if (mode === "Personal" || mode === "PERSONAL STUDY MODE") {
             filterQuery.context_type = "Personal";
             filterQuery.uploaded_by = user_email;
         }
@@ -111,22 +296,405 @@ router.post('/query', auth, async (req, res) => {
             user_sem: user.semester || 'N/A'
         });
 
+        // Save to AI History
+        try {
+            const history = new AIHistory({
+                student_id: user._id,
+                student_email: user.email,
+                question: query,
+                ai_response: aiResponse.data.response,
+                course: user.department || targetCourse,
+                semester: user.semester || targetSem,
+                sources: sources
+            });
+            await history.save();
+        } catch (historyError) {
+            console.error("Failed to save AI History:", historyError.message);
+        }
+        // Log AI query for progress tracking
+        if (req.user.role === 'Student') logActivity(user, 'ai_query', null, subject || null);
+
         res.json({ response: aiResponse.data.response, sources });
     } catch (err) {
-        console.error(err.message);
+        console.error("Query error:", err.message);
+        res.status(500).json({ detail: "Server Error: " + err.message });
+    }
+});
+
+// Context Status route for Student Dashboard
+router.get('/context/status', auth, async (req, res) => {
+    try {
+        const user_email = req.user.sub;
+        const user = await User.findOne({ email: user_email });
+        if (!user) return res.status(404).json({ detail: "User not found" });
+
+        const syllabus_count = await Document.countDocuments({
+            context_type: { $ne: "Personal" },
+            class_context: user.department, // Or matching course
+            semester: user.semester
+        });
+
+        const personal_count = await Document.countDocuments({
+            context_type: "Personal",
+            uploaded_by: user_email
+        });
+
+        res.json({
+            syllabus_length: syllabus_count * 1024, // Dummy size for UI or count
+            personal_length: personal_count * 1024,
+            syllabus_count,
+            personal_count
+        });
+    } catch (err) {
         res.status(500).send("Server Error");
     }
 });
 
-// Download Route logic similar to Python can be added here
+// List Documents for Students (LATEST VERSIONS ONLY by default)
+router.get('/documents', auth, async (req, res) => {
+    try {
+        const user = await User.findOne({ email: req.user.sub });
+        if (!user) return res.status(404).json({ detail: "User not found" });
+
+        const semester = req.query.semester || user.semester;
+        const course = req.query.course || user.department;
+        // Log note view for students
+        if (req.user.role === 'Student') logActivity(user, 'view_note', null, req.query.subject || null);
+        
+        // Aggregation to get only the latest version of each version_group
+        const docs = await Document.aggregate([
+            {
+                $match: {
+                    context_type: { $ne: "Personal" },
+                    department: course,
+                    semester: semester
+                }
+            },
+            { $sort: { version: -1 } },
+            {
+                $group: {
+                    _id: "$version_group",
+                    latestDoc: { $first: "$$ROOT" }
+                }
+            },
+            {
+                $replaceRoot: { newRoot: "$latestDoc" }
+            },
+            {
+                $project: { extracted_text: 0 }
+            }
+        ]);
+
+        res.json(docs);
+    } catch (err) {
+        console.error("List documents error:", err);
+        res.status(500).send("Server Error");
+    }
+});
+
+// Get all versions of a document group
+router.get('/documents/versions/:group_id', auth, async (req, res) => {
+    try {
+        const versions = await Document.find({ version_group: req.params.group_id })
+            .select('-extracted_text')
+            .sort({ version: -1 });
+        res.json(versions);
+    } catch (err) {
+        res.status(500).send("Server Error");
+    }
+});
+
+// Download Route
 router.get('/download/:doc_id', auth, async (req, res) => {
     try {
         const doc = await Document.findById(req.params.doc_id);
         if (!doc) return res.status(404).json({ detail: "Document not found" });
-        // Authorization logic (Dept/Sem check)
+        // Log download for students
+        if (req.user.role === 'Student') {
+            const user = await User.findOne({ email: req.user.sub });
+            if (user) logActivity(user, 'download_note', doc._id.toString(), doc.subject);
+        }
         res.download(doc.path, doc.filename);
     } catch (err) {
         res.status(500).send("Server Error");
+    }
+});
+
+
+
+// --- Search & Bookmarks & AI History ---
+
+// Global Search
+router.get('/search', auth, async (req, res) => {
+    try {
+        const { q, semester } = req.query;
+        if (!q) return res.status(400).json({ detail: "Search query required" });
+
+        const user = await User.findOne({ email: req.user.sub });
+        if (!user) return res.status(404).json({ detail: "User not found" });
+
+        const course = user.department;
+        const sem = semester || user.semester;
+
+        const searchQuery = {
+            department: course,
+            semester: sem,
+            $or: [
+                { filename: { $regex: q, $options: 'i' } },
+                { title: { $regex: q, $options: 'i' } },
+                { subject: { $regex: q, $options: 'i' } },
+                { extracted_text: { $regex: q, $options: 'i' } }
+            ]
+        };
+
+        const results = await Document.find(searchQuery).select('-extracted_text').limit(20);
+        res.json(results);
+    } catch (err) {
+        res.status(500).send("Server Error");
+    }
+});
+
+// Add Bookmark
+router.post('/bookmarks/:file_id', auth, async (req, res) => {
+    try {
+        const user = await User.findOne({ email: req.user.sub });
+        const doc = await Document.findById(req.params.file_id);
+        
+        if (!doc) return res.status(404).json({ detail: "Document not found" });
+        if (doc.department !== user.department) {
+            return res.status(403).json({ detail: "You can only bookmark notes from your course." });
+        }
+
+        let bookmark = await Bookmark.findOne({ student_id: user._id, file_id: doc._id });
+        if (bookmark) return res.status(400).json({ detail: "Already bookmarked" });
+
+        bookmark = new Bookmark({
+            student_id: user._id,
+            student_email: user.email,
+            file_id: doc._id,
+            course: doc.department
+        });
+        await bookmark.save();
+        res.json({ message: "Added to favorites" });
+    } catch (err) {
+        res.status(500).send("Server Error");
+    }
+});
+
+// Remove Bookmark
+router.delete('/bookmarks/:file_id', auth, async (req, res) => {
+    try {
+        const user = await User.findOne({ email: req.user.sub });
+        await Bookmark.findOneAndDelete({ student_id: user._id, file_id: req.params.file_id });
+        res.json({ message: "Removed from favorites" });
+    } catch (err) {
+        res.status(500).send("Server Error");
+    }
+});
+
+// List Bookmarks
+router.get('/bookmarks', auth, async (req, res) => {
+    try {
+        const user = await User.findOne({ email: req.user.sub });
+        const bookmarks = await Bookmark.find({ student_id: user._id }).populate('file_id');
+        // Filter out null file_id in case a file was deleted
+        const validBookmarks = bookmarks.filter(b => b.file_id).map(b => b.file_id);
+        res.json(validBookmarks);
+    } catch (err) {
+        res.status(500).send("Server Error");
+    }
+});
+
+// AI History
+router.get('/ai-history', auth, async (req, res) => {
+    try {
+        const history = await AIHistory.find({ student_email: req.user.sub }).sort({ createdAt: -1 }).limit(50);
+        res.json(history);
+    } catch (err) {
+        res.status(500).send("Server Error");
+    }
+});
+
+router.delete('/ai-history/:id', auth, async (req, res) => {
+    try {
+        await AIHistory.findOneAndDelete({ _id: req.params.id, student_email: req.user.sub });
+        res.json({ message: "History entry deleted" });
+    } catch (err) {
+        res.status(500).send("Server Error");
+    }
+});
+
+// ─── AI NOTES GENERATOR ───────────────────────────────────────────────────────
+// POST /api/generate-notes
+router.post('/generate-notes', auth, async (req, res) => {
+    try {
+        const { course, semester, subject } = req.body;
+        const user = await User.findOne({ email: req.user.sub });
+        if (!user) return res.status(404).json({ detail: 'User not found.' });
+
+        // RBAC: Students can only generate for their own course/semester
+        const targetCourse = course || user.department;
+        const targetSem = semester || user.semester;
+        if (!targetCourse || !targetSem) {
+            return res.status(400).json({ detail: 'course and semester are required.' });
+        }
+        if (req.user.role === 'Student' && targetCourse !== user.department) {
+            return res.status(403).json({ detail: 'You can only generate notes for your own course.' });
+        }
+
+        // Fetch relevant documents
+        const filter = { context_type: { $ne: 'Personal' }, department: targetCourse, semester: targetSem };
+        if (subject) filter.subject = subject;
+        const docs = await Document.find(filter).limit(8);
+        if (!docs.length) return res.status(404).json({ detail: 'No notes found for this selection.' });
+
+        let context = '';
+        docs.forEach(d => { context += `\n--- [${d.subject}] ${d.title || d.filename} ---\n${(d.extracted_text || '').substring(0, 2000)}\n`; });
+
+        const aiResponse = await axios.post(`${process.env.AI_SERVICE_URL}/generate-notes`, {
+            context, user_dept: targetCourse, user_sem: targetSem, subject: subject || 'All Subjects'
+        });
+        res.json(aiResponse.data);
+    } catch (err) {
+        console.error('Generate notes error:', err.message);
+        res.status(500).json({ detail: 'Server Error: ' + err.message });
+    }
+});
+
+// ─── AI TOPIC BREAKDOWN ───────────────────────────────────────────────────────
+// POST /api/analyze-subject
+router.post('/analyze-subject', auth, async (req, res) => {
+    try {
+        const { course, semester, subject } = req.body;
+        if (!subject) return res.status(400).json({ detail: 'subject is required for topic analysis.' });
+
+        const user = await User.findOne({ email: req.user.sub });
+        if (!user) return res.status(404).json({ detail: 'User not found.' });
+
+        const targetCourse = course || user.department;
+        const targetSem = semester || user.semester;
+        if (req.user.role === 'Student' && targetCourse !== user.department) {
+            return res.status(403).json({ detail: 'Access denied.' });
+        }
+
+        const docs = await Document.find({
+            context_type: { $ne: 'Personal' },
+            department: targetCourse,
+            semester: targetSem,
+            subject
+        }).limit(5);
+
+        if (!docs.length) return res.status(404).json({ detail: `No notes found for subject: ${subject}` });
+
+        let context = '';
+        docs.forEach(d => { context += `\n--- ${d.title || d.filename} ---\n${(d.extracted_text || '').substring(0, 2000)}\n`; });
+
+        const aiResponse = await axios.post(`${process.env.AI_SERVICE_URL}/analyze-subject`, {
+            context, subject, user_dept: targetCourse, user_sem: targetSem
+        });
+        res.json(aiResponse.data);
+    } catch (err) {
+        console.error('Analyze subject error:', err.message);
+        res.status(500).json({ detail: 'Server Error: ' + err.message });
+    }
+});
+
+// ─── PROGRESS TRACKER ─────────────────────────────────────────────────────────
+
+// GET /api/progress/me — Student's own stats
+router.get('/progress/me', auth, async (req, res) => {
+    try {
+        const user = await User.findOne({ email: req.user.sub });
+        if (!user) return res.status(404).json({ detail: 'User not found.' });
+
+        const logs = await ActivityLog.find({ student_email: user.email });
+
+        const summary = {
+            total_activities: logs.length,
+            notes_viewed: logs.filter(l => l.action_type === 'view_note').length,
+            notes_downloaded: logs.filter(l => l.action_type === 'download_note').length,
+            ai_queries: logs.filter(l => l.action_type === 'ai_query').length,
+            subjects_accessed: logs.filter(l => l.action_type === 'subject_access').length,
+            assignments_submitted: logs.filter(l => l.action_type === 'assignment_submit').length,
+        };
+
+        // Most accessed subjects
+        const subjectCount = {};
+        logs.filter(l => l.subject).forEach(l => {
+            subjectCount[l.subject] = (subjectCount[l.subject] || 0) + 1;
+        });
+        const top_subjects = Object.entries(subjectCount)
+            .sort(([,a],[,b]) => b - a)
+            .slice(0, 5)
+            .map(([subject, count]) => ({ subject, count }));
+
+        // Activity over time (last 7 days)
+        const now = new Date();
+        const weekly = [];
+        for (let i = 6; i >= 0; i--) {
+            const day = new Date(now);
+            day.setDate(day.getDate() - i);
+            const dayStr = day.toISOString().split('T')[0];
+            const count = logs.filter(l => l.createdAt && l.createdAt.toISOString().startsWith(dayStr)).length;
+            weekly.push({ date: dayStr, count });
+        }
+
+        res.json({ user: { name: user.full_name, email: user.email, course: user.department, semester: user.semester }, summary, top_subjects, weekly_activity: weekly });
+    } catch (err) {
+        console.error('Progress/me error:', err);
+        res.status(500).json({ detail: 'Server Error' });
+    }
+});
+
+// GET /api/progress/student/:id — Teacher/HOD/Admin: specific student stats
+router.get('/progress/student/:id', auth, async (req, res) => {
+    if (!['Teacher', 'HOD', 'Admin'].includes(req.user.role)) {
+        return res.status(403).json({ detail: 'Access denied.' });
+    }
+    try {
+        const student = await User.findById(req.params.id);
+        if (!student || student.role !== 'Student') return res.status(404).json({ detail: 'Student not found.' });
+
+        const logs = await ActivityLog.find({ student_email: student.email }).sort({ createdAt: -1 });
+        const summary = {
+            total_activities: logs.length,
+            notes_viewed: logs.filter(l => l.action_type === 'view_note').length,
+            notes_downloaded: logs.filter(l => l.action_type === 'download_note').length,
+            ai_queries: logs.filter(l => l.action_type === 'ai_query').length,
+            assignments_submitted: logs.filter(l => l.action_type === 'assignment_submit').length,
+        };
+        res.json({ student: { name: student.full_name, email: student.email, department: student.department, semester: student.semester }, summary, recent_logs: logs.slice(0, 20) });
+    } catch (err) {
+        res.status(500).json({ detail: 'Server Error' });
+    }
+});
+
+// GET /api/progress/class — Teacher/HOD/Admin: all students' stats for a course
+router.get('/progress/class', auth, async (req, res) => {
+    if (!['Teacher', 'HOD', 'Admin'].includes(req.user.role)) {
+        return res.status(403).json({ detail: 'Access denied.' });
+    }
+    try {
+        const { course, semester } = req.query;
+        if (!course || !semester) return res.status(400).json({ detail: 'course and semester required.' });
+
+        const students = await User.find({ role: 'Student', department: course, semester }).select('_id email full_name username');
+        const results = await Promise.all(students.map(async (s) => {
+            const logs = await ActivityLog.find({ student_email: s.email });
+            return {
+                student_id: s._id,
+                name: s.full_name || s.username,
+                email: s.email,
+                ai_queries: logs.filter(l => l.action_type === 'ai_query').length,
+                notes_viewed: logs.filter(l => l.action_type === 'view_note').length,
+                notes_downloaded: logs.filter(l => l.action_type === 'download_note').length,
+                assignments_submitted: logs.filter(l => l.action_type === 'assignment_submit').length,
+                total: logs.length,
+            };
+        }));
+        res.json({ course, semester, students: results.sort((a, b) => b.total - a.total) });
+    } catch (err) {
+        res.status(500).json({ detail: 'Server Error' });
     }
 });
 

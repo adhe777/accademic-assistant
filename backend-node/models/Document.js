@@ -6,12 +6,13 @@ const DocumentSchema = new mongoose.Schema({
     uploaded_by: { type: String, required: true }, // email of uploader
     upload_date: { type: Date, default: Date.now },
     context_type: { type: String, required: true }, // 'Syllabus' or 'Personal'
-    class_context: { type: String }, // Target class (e.g., 'BCA Sem 1')
-    department: { type: String },
-    semester: { type: String },
-    subject: { type: String },
+    department: { type: String, required: true }, // Course name
+    semester: { type: String, required: true }, // Semester name
+    subject: { type: String, required: true }, // Subject Folder name
     extracted_text: { type: String }, // The OCR text used for AI context
-    title: { type: String }
+    title: { type: String },
+    version: { type: Number, default: 1 },
+    version_group: { type: String, required: true } // UUID or unique string to group versions
 });
 
 module.exports = mongoose.model('Document', DocumentSchema);

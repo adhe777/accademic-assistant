@@ -1,9 +1,10 @@
 import pymongo
 import time
-import sys
+import os
+from dotenv import load_dotenv
+load_dotenv()
 
-# URL = "mongodb://localhost:27018"
-URL = "mongodb://127.0.0.1:27018"
+URL = os.getenv("MONGODB_URI", "mongodb://127.0.0.1:27017")
 
 def test_mongo():
     print(f"Testing connection to {URL}...")

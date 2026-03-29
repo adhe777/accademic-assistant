@@ -1,9 +1,43 @@
 const express = require('express');
+const http = require('http');
 const mongoose = require('mongoose');
 const cors = require('cors');
 require('dotenv').config();
 
 const app = express();
+const httpServer = http.createServer(app);
+
+// ─── Socket.IO Setup ──────────────────────────────────────────────────────────
+const { Server } = require('socket.io');
+const io = new Server(httpServer, {
+    cors: { origin: '*', methods: ['GET', 'POST'] }
+});
+
+// JWT socket auth middleware
+const jwt = require('jsonwebtoken');
+io.use((socket, next) => {
+    const token = socket.handshake.auth?.token;
+    if (!token) return next(new Error('Authentication required'));
+    try {
+        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+        socket.user = decoded;
+        next();
+    } catch (err) {
+        next(new Error('Invalid token'));
+    }
+});
+
+io.on('connection', (socket) => {
+    // Join a room based on role for targeted notifications
+    if (socket.user?.role) {
+        socket.join(socket.user.role.toLowerCase());
+        socket.join(socket.user.sub); // personal room by email
+    }
+    socket.on('disconnect', () => {});
+});
+
+// Export io so routes can emit events
+app.set('io', io);
 
 // Middleware
 app.use(cors());
@@ -58,6 +92,11 @@ connectWithRetry();
 // Routes
 app.use('/auth', require('./routes/auth'));
 app.use('/api', require('./routes/content'));
+app.use('/api/management', require('./routes/management'));
+app.use('/api/hod', require('./routes/hod'));
+app.use('/api/notifications', require('./routes/notifications'));
+app.use('/api/announcements', require('./routes/announcements'));
+app.use('/api/assignments', require('./routes/assignments'));
 
 // Health check endpoint
 app.get('/health', (req, res) => {
@@ -69,6 +108,7 @@ app.get('/health', (req, res) => {
 });
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
+httpServer.listen(PORT, () => {
     console.log(`Node.js Server is running on port: ${PORT}`);
+    console.log(`WebSocket (Socket.IO) is active on port: ${PORT}`);
 });

@@ -19,9 +19,15 @@ import {
     ArrowUpRight,
     LayoutGrid,
     Activity,
-    Database
+    Database,
+    TrendingUp,
+    FileText,
+    Book,
+    MessageSquare,
+    Sparkles
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useLocation } from 'react-router-dom';
 import DashboardLayout from '../components/DashboardLayout';
 
 interface User {
@@ -37,6 +43,8 @@ interface User {
     employee_id: string;
     id_card_path?: string;
     is_active?: boolean;
+    classes: string[];
+    courses: string[];
 }
 
 const Toast = ({ message, type, onClose }: { message: string, type: 'success' | 'error', onClose: () => void }) => (
@@ -70,7 +78,9 @@ const Toast = ({ message, type, onClose }: { message: string, type: 'success' | 
 );
 
 const AdminDashboard = () => {
-    const [activeTab, setActiveTab] = useState<'pending' | 'all'>('pending');
+    const location = useLocation();
+    const [activeTab, setActiveTab] = useState<'pending' | 'all' | 'analytics'>('pending');
+    const [analytics, setAnalytics] = useState<any>(null);
     const [pendingUsers, setPendingUsers] = useState<User[]>([]);
     const [allUsers, setAllUsers] = useState<User[]>([]);
     const [loading, setLoading] = useState(true);
@@ -78,6 +88,27 @@ const AdminDashboard = () => {
     const [selectedUser, setSelectedUser] = useState<User | null>(null);
     const [roleFilter, setRoleFilter] = useState<string>('All');
     const [toast, setToast] = useState<{ message: string, type: 'success' | 'error' } | null>(null);
+    const [allCoursesList, setAllCoursesList] = useState<any[]>([]);
+
+    useEffect(() => {
+        const fetchCourses = async () => {
+            try {
+                const res = await api.get('/api/management/courses');
+                setAllCoursesList(res.data);
+            } catch (err) {
+                console.error("Failed to fetch courses", err);
+            }
+        };
+        fetchCourses();
+    }, []);
+
+    useEffect(() => {
+        if (location.hash === '#all') {
+            setActiveTab('all');
+        } else if (location.hash === '#pending') {
+            setActiveTab('pending');
+        }
+    }, [location.hash]);
 
     useEffect(() => {
         if (toast) {
@@ -88,8 +119,18 @@ const AdminDashboard = () => {
 
     useEffect(() => {
         if (activeTab === 'pending') fetchPendingUsers();
-        else fetchAllUsers();
+        else if (activeTab === 'all') fetchAllUsers();
+        else if (activeTab === 'analytics') fetchAnalytics();
     }, [activeTab]);
+
+    const fetchAnalytics = async () => {
+        setLoading(true);
+        try {
+            const res = await api.get('/auth/analytics');
+            setAnalytics(res.data);
+        } catch (e) { console.error(e); }
+        finally { setLoading(false); }
+    };
 
     const fetchPendingUsers = async () => {
         setLoading(true);
@@ -135,6 +176,18 @@ const AdminDashboard = () => {
             if (selectedUser?.id === userId) setSelectedUser({ ...selectedUser, role: newRole });
             setToast({ message: `Role updated to ${newRole}.`, type: 'success' });
         } catch (error) { setToast({ message: "Failed to update role.", type: 'error' }); }
+    };
+
+    const handleUpdateCourses = async (userId: string, courses: string[]) => {
+        try {
+            await api.put(`/auth/users/${userId}/classes`, { classes: courses });
+            setToast({ message: "Permissions updated successfully", type: 'success' });
+            // Update state locally for immediate feedback
+            setAllUsers(prev => prev.map(u => u.id === userId ? { ...u, courses } : u));
+            if (selectedUser?.id === userId) setSelectedUser(prev => prev ? { ...prev, courses } : null);
+        } catch (error) {
+            setToast({ message: "Failed to update permissions", type: 'error' });
+        }
     };
 
     const handleDeleteUser = async (userId: string) => {
@@ -190,6 +243,7 @@ const AdminDashboard = () => {
                             {[
                                 { key: 'pending', label: 'New Requests', icon: <Activity size={14} strokeWidth={2.5} /> },
                                 { key: 'all', label: 'User Directory', icon: <Database size={14} strokeWidth={2.5} /> },
+                                { key: 'analytics', label: 'Analytics', icon: <TrendingUp size={14} strokeWidth={2.5} /> },
                             ].map(tab => (
                                 <button key={tab.key}
                                     onClick={() => { setActiveTab(tab.key as any); setSelectedUser(null); setSearchQuery(''); }}
@@ -221,8 +275,124 @@ const AdminDashboard = () => {
 
                 {/* Grid */}
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-                    {/* Table */}
-                    <div className="lg:col-span-12 xl:col-span-8 rounded-2xl overflow-hidden" style={{ background: 'var(--bg-card)', border: '1px solid rgba(124,58,237,0.15)', boxShadow: '0 20px 60px rgba(0,0,0,0.5)' }}>
+                    {activeTab === 'analytics' ? (
+                        <div className="lg:col-span-12 space-y-8">
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                                <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="card-v2 !p-7 bg-gradient-to-br from-purple-600/10 to-transparent border-purple-500/20">
+                                    <div className="flex items-center justify-between mb-4">
+                                        <div className="w-12 h-12 rounded-2xl bg-purple-500/20 flex items-center justify-center text-purple-400">
+                                            <Users size={24} />
+                                        </div>
+                                        <div className="text-right">
+                                            <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest leading-none mb-1">Total Users</p>
+                                            <h4 className="text-2xl font-black text-white leading-none">{analytics?.totalUsers || 0}</h4>
+                                        </div>
+                                    </div>
+                                    <div className="flex gap-2">
+                                        <span className="text-[9px] px-2 py-0.5 rounded bg-purple-500/10 text-purple-400 border border-purple-500/20 font-black">{analytics?.usersByRole?.Student || 0} Students</span>
+                                        <span className="text-[9px] px-2 py-0.5 rounded bg-teal-500/10 text-teal-400 border border-teal-500/20 font-black">{analytics?.usersByRole?.Teacher || 0} Teachers</span>
+                                    </div>
+                                </motion.div>
+
+                                <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="card-v2 !p-7 bg-gradient-to-br from-blue-600/10 to-transparent border-blue-500/20">
+                                    <div className="flex items-center justify-between mb-4">
+                                        <div className="w-12 h-12 rounded-2xl bg-blue-500/20 flex items-center justify-center text-blue-400">
+                                            <FileText size={24} />
+                                        </div>
+                                        <div className="text-right">
+                                            <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest leading-none mb-1">Content Items</p>
+                                            <h4 className="text-2xl font-black text-white leading-none">{analytics?.totalNotes || 0}</h4>
+                                        </div>
+                                    </div>
+                                    <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Across {analytics?.totalSubjects || 0} Subject Folders</p>
+                                </motion.div>
+
+                                <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} className="card-v2 !p-7 bg-gradient-to-br from-emerald-600/10 to-transparent border-emerald-500/20">
+                                    <div className="flex items-center justify-between mb-4">
+                                        <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 flex items-center justify-center text-emerald-400">
+                                            <MessageSquare size={24} />
+                                        </div>
+                                        <div className="text-right">
+                                            <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest leading-none mb-1">AI Sessions</p>
+                                            <h4 className="text-2xl font-black text-white leading-none">{analytics?.totalAIHistory || 0}</h4>
+                                        </div>
+                                    </div>
+                                    <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">{analytics?.bookmarksCount || 0} Total Bookmarks Saved</p>
+                                </motion.div>
+
+                                <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }} className="card-v2 !p-7 bg-gradient-to-br from-amber-600/10 to-transparent border-amber-500/20">
+                                    <div className="flex items-center justify-between mb-4">
+                                        <div className="w-12 h-12 rounded-2xl bg-amber-500/20 flex items-center justify-center text-amber-400">
+                                            <Sparkles size={24} />
+                                        </div>
+                                        <div className="text-right">
+                                            <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest leading-none mb-1">Platform Stats</p>
+                                            <h4 className="text-2xl font-black text-white leading-none">Healthy</h4>
+                                        </div>
+                                    </div>
+                                    <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Active System Status</p>
+                                </motion.div>
+                            </div>
+
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                                <div className="card-v2 !p-8">
+                                    <h4 className="text-sm font-black text-white uppercase tracking-widest mb-8 flex items-center gap-2">
+                                        <Book size={16} className="text-purple-400" />
+                                        Department Distribution
+                                    </h4>
+                                    <div className="space-y-6">
+                                        {Object.entries(analytics?.usersByDepartment || {}).map(([dept, count]: any) => (
+                                            <div key={dept} className="space-y-2">
+                                                <div className="flex justify-between items-end">
+                                                    <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{dept || 'Unknown'}</span>
+                                                    <span className="text-xs font-black text-white">{count} Users</span>
+                                                </div>
+                                                <div className="h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
+                                                    <motion.div 
+                                                        initial={{ width: 0 }}
+                                                        animate={{ width: `${(count / (analytics?.totalUsers || 1)) * 100}%` }}
+                                                        className="h-full bg-gradient-to-r from-purple-500 to-indigo-500"
+                                                    />
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                <div className="card-v2 !p-8 overflow-hidden relative">
+                                    <div className="absolute top-0 right-0 p-8 opacity-10">
+                                        <TrendingUp size={120} />
+                                    </div>
+                                    <h4 className="text-sm font-black text-white uppercase tracking-widest mb-8 flex items-center gap-2">
+                                        <Activity size={16} className="text-teal-400" />
+                                        Engagement Overview
+                                    </h4>
+                                    <div className="grid grid-cols-2 gap-6 relative z-10">
+                                        <div className="p-6 rounded-2xl bg-black/20 border border-white/5">
+                                            <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest mb-2">Total Bookmarks</p>
+                                            <h5 className="text-3xl font-black text-pink-500">{analytics?.bookmarksCount || 0}</h5>
+                                        </div>
+                                        <div className="p-6 rounded-2xl bg-black/20 border border-white/5">
+                                            <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest mb-2">AI Interactions</p>
+                                            <h5 className="text-3xl font-black text-amber-500">{analytics?.totalAIHistory || 0}</h5>
+                                        </div>
+                                        <div className="col-span-2 p-6 rounded-2xl bg-teal-500/5 border border-teal-500/10">
+                                            <p className="text-[10px] font-black text-teal-500 uppercase tracking-widest mb-2">Platform Efficiency</p>
+                                            <div className="flex items-center gap-4">
+                                                <div className="flex-1 h-2 bg-black/20 rounded-full overflow-hidden">
+                                                    <div className="h-full bg-teal-500 w-[94%]" />
+                                                </div>
+                                                <span className="text-xs font-black text-white">94%</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    ) : (
+                        <>
+                            {/* Table */}
+                            <div className="lg:col-span-12 xl:col-span-8 rounded-2xl overflow-hidden" style={{ background: 'var(--bg-card)', border: '1px solid rgba(124,58,237,0.15)', boxShadow: '0 20px 60px rgba(0,0,0,0.5)' }}>
                         <div className="p-6 border-b flex items-center justify-between" style={{ background: 'var(--bg-main)', borderColor: 'rgba(124,58,237,0.12)' }}>
                             <div className="flex items-center gap-4">
                                 <div className="w-10 h-10 rounded-xl flex items-center justify-center text-white"
@@ -251,9 +421,10 @@ const AdminDashboard = () => {
                                             style={{ background: 'var(--bg-card-2)', border: '1px solid rgba(124,58,237,0.2)', color: 'var(--text-secondary)' }}
                                         >
                                             <option value="All" className="bg-[#162032]">All Roles</option>
-                                            <option value="Student" className="bg-[#162032]">Students</option>
-                                            <option value="Teacher" className="bg-[#162032]">Teacher</option>
-                                            <option value="Admin" className="bg-[#162032]">Admin</option>
+                                            <option value="Admin">Admin</option>
+                                            <option value="HOD">HOD</option>
+                                            <option value="Teacher">Teacher</option>
+                                            <option value="Student">Student</option>
                                         </select>
                                         <ChevronDown size={12} className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: '#475569' }} />
                                     </div>
@@ -379,6 +550,27 @@ const AdminDashboard = () => {
                                                                     onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.background = 'rgba(239,68,68,0.06)'; (e.currentTarget as HTMLButtonElement).style.borderColor = 'rgba(239,68,68,0.15)'; }}>
                                                                     <Trash2 size={16} strokeWidth={2} />
                                                                 </button>
+                                                                {/* HOD Promotion / Demotion */}
+                                                                {user.role === 'Teacher' && (
+                                                                    <button onClick={(e) => { e.stopPropagation(); handleUpdateRole(user.id, 'HOD'); }}
+                                                                        className="px-3 h-9 flex items-center gap-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all border"
+                                                                        style={{ background: 'rgba(124,58,237,0.08)', color: '#a78bfa', borderColor: 'rgba(124,58,237,0.2)' }}
+                                                                        title="Promote to HOD"
+                                                                        onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.background = 'rgba(124,58,237,0.18)'; }}
+                                                                        onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.background = 'rgba(124,58,237,0.08)'; }}>
+                                                                        <ShieldCheck size={12} /> HOD
+                                                                    </button>
+                                                                )}
+                                                                {user.role === 'HOD' && (
+                                                                    <button onClick={(e) => { e.stopPropagation(); handleUpdateRole(user.id, 'Teacher'); }}
+                                                                        className="px-3 h-9 flex items-center gap-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all border"
+                                                                        style={{ background: 'rgba(239,68,68,0.06)', color: '#f87171', borderColor: 'rgba(239,68,68,0.15)' }}
+                                                                        title="Remove HOD role"
+                                                                        onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.background = 'rgba(239,68,68,0.15)'; }}
+                                                                        onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.background = 'rgba(239,68,68,0.06)'; }}>
+                                                                        <UserX size={12} /> Remove HOD
+                                                                    </button>
+                                                                )}
                                                                 <div className="w-10 h-10 flex items-center justify-center rounded-xl" style={{ background: '#0f1923', color: '#334155', border: '1px solid #1e3448' }}>
                                                                     <ArrowUpRight size={14} />
                                                                 </div>
@@ -444,12 +636,12 @@ const AdminDashboard = () => {
                                                     <ShieldCheck size={12} style={{ color: '#a78bfa' }} />
                                                     <h5 className="text-[10px] font-black uppercase tracking-[0.2em]" style={{ color: 'var(--text-muted)' }}>Assign Role</h5>
                                                 </div>
-                                                <div className="flex p-1 rounded-xl" style={{ background: 'rgba(124,58,237,0.06)', border: '1px solid rgba(124,58,237,0.15)' }}>
-                                                    {['Student', 'Teacher', 'Admin'].map(r => (
+                                                <div className="flex flex-wrap p-1 rounded-xl gap-1" style={{ background: 'rgba(124,58,237,0.06)', border: '1px solid rgba(124,58,237,0.15)' }}>
+                                                    {['Student', 'Teacher', 'HOD', 'Admin'].map(r => (
                                                         <button key={r}
                                                             disabled={selectedUser.role === 'Admin' && r !== 'Admin'}
                                                             onClick={() => handleUpdateRole(selectedUser.id, r)}
-                                                            className="flex-1 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-[0.1em] transition-all duration-300"
+                                                            className="flex-1 py-1.5 px-3 rounded-lg text-[10px] font-black uppercase tracking-[0.1em] transition-all duration-300"
                                                             style={selectedUser.role === r
                                                                 ? { background: 'linear-gradient(135deg, rgba(124,58,237,0.25), rgba(168,85,247,0.15))', color: '#a78bfa', border: '1px solid rgba(124,58,237,0.3)' }
                                                                 : { color: selectedUser.role === 'Admin' && r !== 'Admin' ? 'rgba(124,58,237,0.1)' : 'var(--text-muted)' }}>
@@ -506,15 +698,58 @@ const AdminDashboard = () => {
                                                     </div>
                                                 )}
 
-                                                {selectedUser.role === 'Teacher' && (
-                                                    <div className="p-4 rounded-xl flex justify-between items-center" style={{ background: 'rgba(124,58,237,0.05)', border: '1px solid rgba(124,58,237,0.12)' }}>
-                                                        <div className="space-y-1">
-                                                            <p className="text-[9px] font-black uppercase tracking-widest" style={{ color: 'var(--text-muted)' }}>Employee ID</p>
-                                                            <p className="text-xs font-black uppercase tracking-tight text-white">{selectedUser.employee_id || '---'}</p>
+                                                {(selectedUser.role === 'Teacher' || selectedUser.role === 'HOD') && (
+                                                    <div className="space-y-4">
+                                                        <div className="p-4 rounded-xl space-y-3" style={{ background: 'rgba(124,58,237,0.05)', border: '1px solid rgba(124,58,237,0.12)' }}>
+                                                            <div className="flex justify-between items-center">
+                                                                <div className="space-y-1">
+                                                                    <p className="text-[9px] font-black uppercase tracking-widest" style={{ color: 'var(--text-muted)' }}>Assigned Courses</p>
+                                                                    <div className="flex flex-wrap gap-2 pt-1">
+                                                                        {selectedUser.courses && selectedUser.courses.length > 0 ? (
+                                                                            selectedUser.courses.map((c: string) => (
+                                                                                <span key={c} className="px-2 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-tight bg-teal-500/10 text-teal-400 border border-teal-500/20 flex items-center gap-1">
+                                                                                    {c}
+                                                                                    <button onClick={(e) => {
+                                                                                        e.stopPropagation();
+                                                                                        handleUpdateCourses(selectedUser.id, selectedUser.courses.filter((cls: string) => cls !== c));
+                                                                                    }} className="hover:text-rose-400">×</button>
+                                                                                </span>
+                                                                            ))
+                                                                        ) : (
+                                                                            <p className="text-xs font-bold text-slate-600">No courses assigned</p>
+                                                                        )}
+                                                                    </div>
+                                                                </div>
+                                                                <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+                                                                    style={{ background: 'rgba(124,58,237,0.1)', color: '#a78bfa', border: '1px solid rgba(124,58,237,0.2)' }}>
+                                                                    <LayoutGrid size={14} strokeWidth={2} />
+                                                                </div>
+                                                            </div>
+                                                            
+                                                            <div className="flex gap-2">
+                                                                <select 
+                                                                    className="flex-1 bg-black/20 border border-white/5 rounded-lg px-3 py-1.5 text-[10px] text-white outline-none focus:border-teal-500/30 transition-all font-bold"
+                                                                    onChange={(e) => {
+                                                                        const val = e.target.value;
+                                                                        if (val && !selectedUser.courses?.includes(val)) {
+                                                                            handleUpdateCourses(selectedUser.id, [...(selectedUser.courses || []), val]);
+                                                                            e.target.value = '';
+                                                                        }
+                                                                    }}
+                                                                >
+                                                                    <option value="" className="bg-[#162032]">Add Course...</option>
+                                                                    {allCoursesList.map(c => 
+                                                                        <option key={c._id} value={c.course_name} className="bg-[#162032]">{c.course_name}</option>
+                                                                    )}
+                                                                </select>
+                                                            </div>
                                                         </div>
-                                                        <div className="w-8 h-8 rounded-lg flex items-center justify-center"
-                                                            style={{ background: 'rgba(124,58,237,0.1)', color: '#a78bfa', border: '1px solid rgba(124,58,237,0.2)' }}>
-                                                            <LayoutGrid size={14} strokeWidth={2} />
+
+                                                        <div className="p-4 rounded-xl flex justify-between items-center" style={{ background: 'rgba(124,58,237,0.05)', border: '1px solid rgba(124,58,237,0.12)' }}>
+                                                            <div className="space-y-1">
+                                                                <p className="text-[9px] font-black uppercase tracking-widest" style={{ color: 'var(--text-muted)' }}>Employee ID</p>
+                                                                <p className="text-xs font-black uppercase tracking-tight text-white">{selectedUser.employee_id || '---'}</p>
+                                                            </div>
                                                         </div>
                                                     </div>
                                                 )}
@@ -605,7 +840,9 @@ const AdminDashboard = () => {
                             )}
                         </AnimatePresence>
                     </div>
-                </div>
+                    </>
+                )}
+            </div>
             </div>
 
             <AnimatePresence>

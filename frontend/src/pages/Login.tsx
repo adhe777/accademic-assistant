@@ -33,10 +33,13 @@ const Login = () => {
                 email: response.data.email
             }));
 
-            const role = response.data.role;
-            if (role === 'Admin') navigate('/admin');
-            else if (role === 'Student') navigate('/student-dashboard');
-            else if (role === 'Teacher') navigate('/teacher-dashboard');
+            setTimeout(() => {
+                const role = response.data.role;
+                if (role === 'Admin') navigate('/admin');
+                else if (role === 'Student') navigate('/student-dashboard');
+                else if (role === 'Teacher') navigate('/teacher-dashboard');
+                else if (role === 'HOD') navigate('/hod-dashboard');
+            }, 100);
 
         } catch (err: any) {
             setError(err.response?.data?.detail || 'Invalid credentials. Please try again.');
@@ -100,7 +103,7 @@ const Login = () => {
                         className="font-medium"
                         style={{ color: 'var(--text-secondary)' }}
                     >
-                        Welcome back to your academic assistant
+                        Welcome back to Campus Hive
                     </motion.p>
                 </div>
 
@@ -226,7 +229,7 @@ const Login = () => {
                     className="text-center mt-8 text-xs font-medium"
                     style={{ color: 'var(--text-muted)' }}
                 >
-                    &copy; 2026 Academic Assistant Ecosystem. All rights preserved.
+                    &copy; 2026 Campus Hive Ecosystem. All rights preserved.
                 </motion.p>
             </motion.div>
         </div>

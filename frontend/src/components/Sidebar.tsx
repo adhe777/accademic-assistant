@@ -1,12 +1,20 @@
+import React, { useState } from 'react';
 import {
     LayoutDashboard,
     BookOpen,
     UserCheck,
     GraduationCap,
-    Settings,
     LogOut,
     ClipboardList,
-    Sparkles
+    Sparkles,
+    Database,
+    Activity,
+    Users,
+    Bell,
+    Bot,
+    TrendingUp,
+    Menu,
+    X
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -16,22 +24,41 @@ const Sidebar = () => {
     const { user, logout, role } = useAuth();
     const navigate = useNavigate();
     const location = useLocation();
+    const [isOpen, setIsOpen] = useState(false);
 
     const menuItems = {
         Student: [
-            { name: 'Dashboard', icon: LayoutDashboard, path: '/student-dashboard' },
-            { name: 'Syllabus Hub', icon: BookOpen, path: '/student-dashboard' },
-            { name: 'Progress', icon: ClipboardList, path: '/student-dashboard' },
+            { name: 'Dashboard', icon: LayoutDashboard, path: '/student-dashboard#dashboard' },
+            { name: 'Syllabus Hub', icon: BookOpen, path: '/student-dashboard#hub' },
+            { name: 'AI Assistant', icon: Bot, path: '/ai-assistant' },
+            { name: 'Assignments', icon: ClipboardList, path: '/assignments' },
+            { name: 'My Progress', icon: TrendingUp, path: '/progress' },
+            { name: 'Notifications', icon: Bell, path: '/notifications' },
         ],
         Teacher: [
-            { name: 'Dashboard', icon: LayoutDashboard, path: '/teacher-dashboard' },
-            { name: 'Manage Material', icon: BookOpen, path: '/teacher-dashboard' },
-            { name: 'Evaluations', icon: UserCheck, path: '/teacher-dashboard' },
+            { name: 'Dashboard', icon: LayoutDashboard, path: '/teacher-dashboard#dashboard' },
+            { name: 'Upload Material', icon: BookOpen, path: '/teacher-dashboard#upload' },
+            { name: 'File Repository', icon: Database, path: '/teacher-dashboard#view' },
+            { name: 'AI Assistant', icon: Bot, path: '/ai-assistant' },
+            { name: 'Assignments', icon: ClipboardList, path: '/assignments' },
+            { name: 'Class Progress', icon: TrendingUp, path: '/progress' },
+            { name: 'Notifications', icon: Bell, path: '/notifications' },
+        ],
+        HOD: [
+            { name: 'Dashboard', icon: LayoutDashboard, path: '/hod-dashboard#upload' },
+            { name: 'Upload Material', icon: BookOpen, path: '/hod-dashboard#upload' },
+            { name: 'File Repository', icon: Database, path: '/hod-dashboard#view' },
+            { name: 'Dept. Teachers', icon: Users, path: '/hod-dashboard#teachers' },
+            { name: 'Assignments', icon: ClipboardList, path: '/assignments' },
+            { name: 'Class Progress', icon: TrendingUp, path: '/progress' },
+            { name: 'Notifications', icon: Bell, path: '/notifications' },
         ],
         Admin: [
-            { name: 'Dashboard', icon: LayoutDashboard, path: '/admin' },
-            { name: 'User Approvals', icon: UserCheck, path: '/admin' },
-            { name: 'System Logs', icon: Settings, path: '/admin' },
+            { name: 'Analytics', icon: Activity, path: '/admin#analytics' },
+            { name: 'Pending Requests', icon: UserCheck, path: '/admin#pending' },
+            { name: 'User Directory', icon: Users, path: '/admin#all' },
+            { name: 'Course Management', icon: GraduationCap, path: '/admin/course-management' },
+            { name: 'Notifications', icon: Bell, path: '/notifications' },
         ],
     };
 
@@ -43,12 +70,26 @@ const Sidebar = () => {
     };
 
     return (
-        <div className="h-screen w-72 flex flex-col fixed left-0 top-0 z-50"
-            style={{
-                background: 'linear-gradient(180deg, #080c18 0%, #050810 100%)',
-                borderRight: '1px solid rgba(124, 58, 237, 0.12)',
-                boxShadow: '4px 0 40px rgba(0,0,0,0.6), inset -1px 0 0 rgba(124,58,237,0.08)'
-            }}>
+        <>
+            {/* Mobile Toggle Button */}
+            <button 
+                onClick={() => setIsOpen(!isOpen)}
+                className="md:hidden fixed top-4 right-4 z-[60] p-2.5 rounded-xl bg-[#0f1923] border border-white/10 text-white shadow-xl"
+            >
+                {isOpen ? <X size={20} /> : <Menu size={20} />}
+            </button>
+
+            {/* Backdrop for mobile */}
+            {isOpen && (
+                <div className="md:hidden fixed inset-0 bg-black/60 z-[45] backdrop-blur-sm" onClick={() => setIsOpen(false)} />
+            )}
+
+            <div className={`h-screen w-64 flex-col shrink-0 z-50 transition-transform duration-300 ${isOpen ? 'fixed left-0 top-0 flex' : 'hidden md:flex relative'}`}
+                style={{
+                    background: 'linear-gradient(180deg, #080c18 0%, #050810 100%)',
+                    borderRight: '1px solid rgba(124, 58, 237, 0.12)',
+                    boxShadow: '4px 0 40px rgba(0,0,0,0.6), inset -1px 0 0 rgba(124,58,237,0.08)'
+                }}>
 
             {/* Ambient bg glow */}
             <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-none">
@@ -71,12 +112,14 @@ const Sidebar = () => {
                     <div className="absolute inset-0 rounded-2xl animate-pulse-glow opacity-0 group-hover:opacity-100" />
                 </motion.div>
                 <div>
-                    <h1 className="font-black text-xl tracking-tight leading-none text-white">ACADEMIC</h1>
-                    <p className="text-[10px] font-black uppercase tracking-[0.25em] mt-1 flex items-center gap-1"
-                        style={{ color: '#a78bfa' }}>
-                        <Sparkles size={8} />
-                        Assistant AI
-                    </p>
+        <div>
+            <h1 className="font-black text-xl tracking-tight leading-none text-white">CAMPUS</h1>
+            <p className="text-[10px] font-black uppercase tracking-[0.25em] mt-1 flex items-center gap-1"
+                style={{ color: '#a78bfa' }}>
+                <Sparkles size={8} />
+                HIVE
+            </p>
+        </div>
                 </div>
             </div>
 
@@ -95,9 +138,21 @@ const Sidebar = () => {
                                 key={item.name}
                                 whileHover={{ x: 4 }}
                                 whileTap={{ scale: 0.97 }}
-                                onClick={() => navigate(item.path)}
+                                onClick={(e) => {
+                                    if (item.path.includes('#')) {
+                                        e.preventDefault();
+                                        const [path, hash] = item.path.split('#');
+                                        if (window.location.pathname === path || window.location.pathname === (path + '/')) {
+                                            window.location.hash = hash;
+                                        } else {
+                                            navigate(item.path);
+                                        }
+                                    } else {
+                                        navigate(item.path);
+                                    }
+                                }}
                                 className="relative w-full flex items-center justify-between p-3.5 rounded-xl transition-all duration-300 group"
-                                style={isActive ? {
+                                style={(location.pathname + location.hash === item.path || (location.pathname === item.path && !item.path.includes('#'))) ? {
                                     background: 'linear-gradient(135deg, rgba(124,58,237,0.15), rgba(168,85,247,0.08))',
                                     border: '1px solid rgba(124,58,237,0.3)',
                                     boxShadow: '0 0 20px rgba(124,58,237,0.1), inset 0 1px 0 rgba(255,255,255,0.04)'
@@ -130,7 +185,7 @@ const Sidebar = () => {
                                     </span>
                                 </div>
                                 <AnimatePresence>
-                                    {isActive && (
+                                    {(location.pathname + location.hash === item.path || (location.pathname === item.path && !item.path.includes('#'))) && (
                                         <motion.div
                                             initial={{ opacity: 0, scale: 0.5 }}
                                             animate={{ opacity: 1, scale: 1 }}
@@ -202,6 +257,7 @@ const Sidebar = () => {
                 </div>
             </div>
         </div>
+        </>
     );
 };
 

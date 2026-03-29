@@ -27,12 +27,26 @@ const Register = () => {
         year_class: '',
         semester: '',
         employee_id: '',
+        courses: [] as string[],
     });
     const [file, setFile] = useState<File | null>(null);
     const [error, setError] = useState('');
+    const [courses, setCourses] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
     const [showSuccess, setShowSuccess] = useState(false);
     const navigate = useNavigate();
+
+    React.useEffect(() => {
+        const fetchCourses = async () => {
+            try {
+                const res = await api.get('/api/management/courses');
+                setCourses(res.data);
+            } catch (err) {
+                console.error("Failed to fetch courses", err);
+            }
+        };
+        fetchCourses();
+    }, []);
 
     const SuccessModal = () => (
         <motion.div
@@ -90,15 +104,18 @@ const Register = () => {
         data.append('email', formData.email);
         data.append('password', formData.password);
         data.append('department', formData.department);
-        data.append('semester', formData.semester);
-        data.append('file', file);
-
+        
         if (role === 'Student') {
+            data.append('semester', formData.semester);
             data.append('roll_number', formData.roll_number);
             data.append('year_class', formData.year_class);
         } else {
+            // Send courses as array
+            formData.courses.forEach(c => data.append('courses', c));
             data.append('employee_id', formData.employee_id);
         }
+        
+        data.append('file', file);
 
         try {
             await api.post('/auth/register', data);
@@ -146,7 +163,7 @@ const Register = () => {
                     <h2 className="text-4xl font-black text-white tracking-tight mb-3">
                         Create <span className="text-gradient">Account</span>
                     </h2>
-                    <p className="text-[var(--text-secondary)] font-medium">Join our academic community</p>
+                    <p className="text-[var(--text-secondary)] font-medium">Join the Campus Hive community</p>
                 </div>
 
                 {/* Card */}
@@ -252,16 +269,44 @@ const Register = () => {
                                         value={formData.department}
                                     >
                                         <option value="" disabled className="bg-[#162032]">Select Department</option>
-                                        <option value="BCA" className="bg-[#162032]">Bachelor of Computer Applications (BCA)</option>
-                                        <option value="BCOM" className="bg-[#162032]">Bachelor of Commerce (BCOM)</option>
-                                        <option value="BBA" className="bg-[#162032]">Bachelor of Business Administration (BBA)</option>
-                                        <option value="BSC CYBER FORENSIC" className="bg-[#162032]">B.Sc. in Cyber Forensic</option>
+                                        {courses.map(c => (
+                                            <option key={c._id} value={c.course_name} className="bg-[#162032]">{c.course_name}</option>
+                                        ))}
                                     </select>
                                     <div className="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none text-slate-600">
                                         <ChevronDown size={18} />
                                     </div>
                                 </div>
                             </div>
+                            
+                            {role === 'Teacher' && (
+                                <div className="space-y-4">
+                                    <label className="text-sm font-bold text-[var(--text-secondary)] ml-1">Select Courses (Multiple Allowed)</label>
+                                    <div className="flex flex-wrap gap-3">
+                                        {courses.map(course => (
+                                            <button
+                                                key={course._id}
+                                                type="button"
+                                                onClick={() => {
+                                                    const current = formData.courses;
+                                                    if (current.includes(course.course_name)) {
+                                                        setFormData({ ...formData, courses: current.filter(c => c !== course.course_name) });
+                                                    } else {
+                                                        setFormData({ ...formData, courses: [...current, course.course_name] });
+                                                    }
+                                                }}
+                                                className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all border ${
+                                                    formData.courses.includes(course.course_name)
+                                                        ? 'bg-teal-500/10 text-teal-400 border-teal-500/30 shadow-[0_0_15px_rgba(13,148,136,0.1)]'
+                                                        : 'bg-white/5 text-slate-500 border-white/5 hover:border-white/10'
+                                                }`}
+                                            >
+                                                {course.course_name}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
 
                             <AnimatePresence mode="wait">
                                 <motion.div
@@ -281,34 +326,34 @@ const Register = () => {
                                                 <label className="text-sm font-bold text-[var(--text-secondary)] ml-1">Academic Year</label>
                                                 <input name="year_class" type="text" className="input-field-v2" placeholder="e.g. 1st Year" onChange={handleChange} required />
                                             </div>
+                                            <div className="space-y-2.5 md:col-span-2">
+                                                <label className="text-sm font-bold text-[var(--text-secondary)] ml-1">Semester</label>
+                                                <div className="relative">
+                                                    <select
+                                                        name="semester"
+                                                        className="input-field-v2 appearance-none cursor-pointer"
+                                                        onChange={handleChange}
+                                                        required
+                                                        value={formData.semester}
+                                                    >
+                                                        <option value="" disabled className="bg-[#162032]">Select Semester</option>
+                                                        {[1, 2, 3, 4, 5, 6, 7, 8].map(num => (
+                                                            <option key={num} value={`Sem ${num}`} className="bg-[#162032]">Semester {num}</option>
+                                                        ))}
+                                                    </select>
+                                                    <div className="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none text-slate-600">
+                                                        <ChevronDown size={18} />
+                                                    </div>
+                                                </div>
+                                            </div>
                                         </>
                                     )}
                                     {role === 'Teacher' && (
-                                        <div className="space-y-2.5">
+                                        <div className="space-y-2.5 md:col-span-2">
                                             <label className="text-sm font-bold text-[var(--text-secondary)] ml-1">Employee ID</label>
                                             <input name="employee_id" type="text" className="input-field-v2" placeholder="e.g. FAC8890" onChange={handleChange} required />
                                         </div>
                                     )}
-                                    <div className="space-y-2.5 md:col-span-2">
-                                        <label className="text-sm font-bold text-[var(--text-secondary)] ml-1">Semester</label>
-                                        <div className="relative">
-                                            <select
-                                                name="semester"
-                                                className="input-field-v2 appearance-none cursor-pointer"
-                                                onChange={handleChange}
-                                                required
-                                                value={formData.semester}
-                                            >
-                                                <option value="" disabled className="bg-[#162032]">Select Semester</option>
-                                                {[1, 2, 3, 4, 5, 6, 7, 8].map(num => (
-                                                    <option key={num} value={`Sem ${num}`} className="bg-[#162032]">Semester {num}</option>
-                                                ))}
-                                            </select>
-                                            <div className="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none text-slate-600">
-                                                <ChevronDown size={18} />
-                                            </div>
-                                        </div>
-                                    </div>
                                 </motion.div>
                             </AnimatePresence>
 
@@ -367,7 +412,7 @@ const Register = () => {
                 </div>
 
                 <p className="text-center mt-8 text-[10px] text-slate-600 font-bold uppercase tracking-widest">
-                    &copy; 2026 Academic Assistant. All rights reserved.
+                    &copy; 2026 Campus Hive. All rights reserved.
                 </p>
             </motion.div>
             {showSuccess && <SuccessModal />}

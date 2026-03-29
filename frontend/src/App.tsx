@@ -1,12 +1,26 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import Dashboard from './pages/Dashboard';
 import AdminDashboard from './pages/AdminDashboard';
+import CourseManagement from './pages/CourseManagement';
+import Notifications from './pages/Notifications';
 
-const ProtectedRoute = ({ children, allowedRoles }: { children: JSX.Element, allowedRoles?: string[] }) => {
+// Lazy-loaded new feature pages
+const AIAssistant = React.lazy(() => import('./pages/AIAssistant'));
+const Assignments = React.lazy(() => import('./pages/Assignments'));
+const ProgressTracker = React.lazy(() => import('./pages/ProgressTracker'));
+
+const PageLoader = () => (
+  <div className="flex items-center justify-center h-screen" style={{ background: 'var(--bg-main)' }}>
+    <div className="w-10 h-10 rounded-full animate-spin border-[3px]"
+      style={{ borderColor: 'rgba(124,58,237,0.15)', borderTopColor: '#a78bfa' }} />
+  </div>
+);
+
+const ProtectedRoute = ({ children, allowedRoles }: { children: React.ReactElement, allowedRoles?: string[] }) => {
   const { isAuthenticated, role } = useAuth();
 
   if (!isAuthenticated) {
@@ -14,7 +28,7 @@ const ProtectedRoute = ({ children, allowedRoles }: { children: JSX.Element, all
   }
 
   if (allowedRoles && role && !allowedRoles.includes(role)) {
-    return <Navigate to="/login" />; // Or unauthorized page
+    return <Navigate to="/login" />;
   }
 
   return children;
@@ -24,39 +38,85 @@ function App() {
   return (
     <AuthProvider>
       <Router>
-        <Routes>
-          <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Register />} />
+        <Suspense fallback={<PageLoader />}>
+          <Routes>
+            <Route path="/login" element={<Login />} />
+            <Route path="/register" element={<Register />} />
 
-          <Route
-            path="/student-dashboard"
-            element={
-              <ProtectedRoute allowedRoles={['Student']}>
-                <Dashboard />
+            <Route
+              path="/student-dashboard"
+              element={
+                <ProtectedRoute allowedRoles={['Student']}>
+                  <Dashboard />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/teacher-dashboard"
+              element={
+                <ProtectedRoute allowedRoles={['Teacher']}>
+                  <Dashboard />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/hod-dashboard"
+              element={
+                <ProtectedRoute allowedRoles={['HOD']}>
+                  <Dashboard />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/admin"
+              element={
+                <ProtectedRoute allowedRoles={['Admin']}>
+                  <AdminDashboard />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/admin/course-management"
+              element={
+                <ProtectedRoute allowedRoles={['Admin']}>
+                  <CourseManagement />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/notifications"
+              element={
+                <ProtectedRoute allowedRoles={['Admin', 'HOD', 'Teacher', 'Student']}>
+                  <Notifications />
+                </ProtectedRoute>
+              }
+            />
+
+            {/* ── New Feature Pages ── */}
+            <Route path="/ai-assistant" element={
+              <ProtectedRoute allowedRoles={['Student', 'Teacher', 'HOD']}>
+                <AIAssistant />
               </ProtectedRoute>
-            }
-          />
-
-          <Route
-            path="/teacher-dashboard"
-            element={
-              <ProtectedRoute allowedRoles={['Teacher']}>
-                <Dashboard />
+            } />
+            <Route path="/assignments" element={
+              <ProtectedRoute allowedRoles={['Student', 'Teacher', 'HOD', 'Admin']}>
+                <Assignments />
               </ProtectedRoute>
-            }
-          />
-
-          <Route
-            path="/admin"
-            element={
-              <ProtectedRoute allowedRoles={['Admin']}>
-                <AdminDashboard />
+            } />
+            <Route path="/progress" element={
+              <ProtectedRoute allowedRoles={['Student', 'Teacher', 'HOD', 'Admin']}>
+                <ProgressTracker />
               </ProtectedRoute>
-            }
-          />
+            } />
 
-          <Route path="/" element={<Navigate to="/login" />} />
-        </Routes>
+            <Route path="/" element={<Navigate to="/login" />} />
+          </Routes>
+        </Suspense>
       </Router>
     </AuthProvider>
   );

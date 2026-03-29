@@ -32,3 +32,9 @@ yarn-error.log*
 .idea/
 .DS_Store
 Thumbs.db
+
+# Repository Specific
+backend/__pycache__/
+**/__pycache__/
+backend-node/uploads/
+uploads/

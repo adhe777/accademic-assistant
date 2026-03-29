@@ -1,14 +1,35 @@
 const mongoose = require('mongoose');
+const User = require('./models/User');
+const Course = require('./models/Course');
+const Semester = require('./models/Semester');
 require('dotenv').config();
 
-console.log('Testing MongoDB connection with URI:', process.env.MONGODB_URI);
+async function test() {
+    try {
+        await mongoose.connect(process.env.MONGODB_URI);
+        console.log("Connected to MongoDB");
 
-mongoose.connect(process.env.MONGODB_URI)
-    .then(() => {
-        console.log('Successfully connected to MongoDB Atlas!');
-        process.exit(0);
-    })
-    .catch(err => {
-        console.error('Failed to connect to MongoDB Atlas:', err);
-        process.exit(1);
-    });
+        const teacher = await User.findOne({ email: 'teacher@gmail.com' });
+        console.log("Teacher Profile:", JSON.stringify(teacher, null, 2));
+
+        if (teacher && teacher.courses && teacher.courses.length > 0) {
+            const courseName = teacher.courses[0];
+            const course = await Course.findOne({ course_name: courseName });
+            console.log(`Found Course for ${courseName}:`, JSON.stringify(course, null, 2));
+
+            if (course) {
+                const semesters = await Semester.find({ course_id: course._id });
+                console.log(`Semesters found for courseId ${course._id}:`, JSON.stringify(semesters, null, 2));
+            }
+        } else {
+            console.log("Teacher has no courses assigned.");
+        }
+
+    } catch (err) {
+        console.error("Test Error:", err);
+    } finally {
+        await mongoose.disconnect();
+    }
+}
+
+test();

@@ -50,6 +50,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const login = (newToken: string) => {
         sessionStorage.setItem('token', newToken);
         setToken(newToken);
+        try {
+            const decoded = jwtDecode<User>(newToken);
+            setUser(decoded);
+        } catch (error) {
+            console.error("Invalid token during login", error);
+        }
     };
 
     const logout = () => {
