@@ -8,6 +8,9 @@ const AssignmentSubmissionSchema = new mongoose.Schema({
     response_text: { type: String, default: '' },
     file_path: { type: String, default: null },     // Optional file upload path
     file_name: { type: String, default: null },
+    status: { type: String, enum: ['Pending', 'Approved', 'Disapproved'], default: 'Pending' },
+    marks: { type: Number, default: null },
+    teacher_comments: { type: String, default: '' },
 }, { timestamps: true });
 
 // One submission per student per assignment

@@ -14,6 +14,8 @@ import {
     GraduationCap
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useNotification } from '../context/NotificationContext';
+
 
 interface Course {
     _id: string;
@@ -34,7 +36,7 @@ const CourseManagement = () => {
     const [loading, setLoading] = useState(true);
     const [courseName, setCourseName] = useState('');
     const [semesterName, setSemesterName] = useState('');
-    const [toast, setToast] = useState<{ message: string, type: 'success' | 'error' } | null>(null);
+    const { showNotification, confirm } = useNotification();
 
     useEffect(() => {
         fetchCourses();
@@ -48,12 +50,6 @@ const CourseManagement = () => {
         }
     }, [selectedCourse]);
 
-    useEffect(() => {
-        if (toast) {
-            const timer = setTimeout(() => setToast(null), 4000);
-            return () => clearTimeout(timer);
-        }
-    }, [toast]);
 
     const fetchCourses = async () => {
         setLoading(true);
@@ -64,7 +60,7 @@ const CourseManagement = () => {
                 setSelectedCourse(res.data[0]);
             }
         } catch (err) {
-            showToast("Failed to fetch courses", "error");
+            showNotification("Failed to fetch courses", "error");
         } finally {
             setLoading(false);
         }
@@ -75,7 +71,7 @@ const CourseManagement = () => {
             const res = await api.get(`/api/management/courses/${courseId}/semesters`);
             setSemesters(res.data);
         } catch (err) {
-            showToast("Failed to fetch semesters", "error");
+            showNotification("Failed to fetch semesters", "error");
         }
     };
 
@@ -86,11 +82,11 @@ const CourseManagement = () => {
             const res = await api.post('/api/management/courses', { course_name: courseName });
             setCourses([...courses, res.data]);
             setCourseName('');
-            showToast("Course added successfully", "success");
+            showNotification("Course added successfully", "success");
             if (!selectedCourse) setSelectedCourse(res.data);
         } catch (err: any) {
             const msg = err.response?.data?.detail || err.response?.data || err.message || "Failed to add course";
-            showToast(msg, "error");
+            showNotification(msg, "error");
         }
     };
 
@@ -105,41 +101,50 @@ const CourseManagement = () => {
             });
             setSemesters([...semesters, res.data]);
             setSemesterName('');
-            showToast("Semester added successfully", "success");
+            showNotification("Semester added successfully", "success");
         } catch (err: any) {
             const msg = err.response?.data?.detail || err.response?.data || err.message || "Failed to add semester";
-            showToast(msg, "error");
+            showNotification(msg, "error");
         }
     };
 
     const handleDeleteCourse = async (id: string) => {
-        if (!window.confirm("Delete this course and all associated semesters?")) return;
+        const ok = await confirm({
+            title: 'Delete Course',
+            message: 'Are you sure you want to delete this course and all associated semesters? This will affect student registrations.',
+            confirmLabel: 'Delete Course',
+            cancelLabel: 'Keep Course'
+        });
+        if (!ok) return;
         try {
             await api.delete(`/api/management/courses/${id}`);
             setCourses(courses.filter(c => c._id !== id));
             if (selectedCourse?._id === id) {
                 setSelectedCourse(courses.find(c => c._id !== id) || null);
             }
-            showToast("Course deleted", "success");
+            showNotification("Course deleted", "success");
         } catch (err: any) {
-            showToast(err.response?.data?.detail || "Deletion blocked", "error");
+            showNotification(err.response?.data?.detail || "Deletion blocked", "error");
         }
     };
 
     const handleDeleteSemester = async (id: string) => {
-        if (!window.confirm("Delete this semester?")) return;
+        const ok = await confirm({
+            title: 'Delete Semester',
+            message: 'Are you sure you want to delete this semester from the course hierarchy?',
+            confirmLabel: 'Delete Semester',
+            cancelLabel: 'Cancel'
+        });
+        if (!ok) return;
         try {
             await api.delete(`/api/management/semesters/${id}`);
             setSemesters(semesters.filter(s => s._id !== id));
-            showToast("Semester deleted", "success");
+            showNotification("Semester deleted", "success");
         } catch (err: any) {
-            showToast(err.response?.data?.detail || "Deletion blocked", "error");
+            showNotification(err.response?.data?.detail || "Deletion blocked", "error");
         }
     };
 
-    const showToast = (message: string, type: 'success' | 'error') => {
-        setToast({ message, type });
-    };
 
     return (
         <DashboardLayout>
@@ -312,27 +317,7 @@ const CourseManagement = () => {
                 </div>
             </div>
 
-            {/* Toast Notification */}
-            <AnimatePresence>
-                {toast && (
-                    <motion.div 
-                        initial={{ opacity: 0, y: 50 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: 50 }}
-                        className="fixed bottom-10 right-10 z-[100] flex items-center gap-4 px-6 py-4 rounded-2xl backdrop-blur-xl border shadow-2xl"
-                        style={{ 
-                            background: 'var(--bg-card)', 
-                            borderColor: toast.type === 'success' ? 'rgba(16,185,129,0.3)' : 'rgba(239,68,68,0.3)' 
-                        }}
-                    >
-                        {toast.type === 'success' ? <CheckCircle2 className="text-emerald-400" /> : <AlertCircle className="text-rose-400" />}
-                        <span className="text-sm font-bold text-white tracking-tight">{toast.message}</span>
-                        <button onClick={() => setToast(null)} className="ml-4 text-slate-500 hover:text-white transition-colors">
-                            <X size={16} />
-                        </button>
-                    </motion.div>
-                )}
-            </AnimatePresence>
+            {/* Global Notification System Integrated */}
         </DashboardLayout>
     );
 };

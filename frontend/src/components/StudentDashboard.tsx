@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
+import { useNotification } from '../context/NotificationContext';
+
 import api from '../api/axios';
 import {
     Send,
@@ -20,7 +22,7 @@ import { useLocation } from 'react-router-dom';
 
 const StudentDashboard = () => {
     const location = useLocation();
-    const [activeTab, setActiveTab] = useState('hub');
+    const [activeTab, setActiveTab] = useState('search');
     const [mode, setMode] = useState('Class');
     const [query, setQuery] = useState('');
     const [subject, setSubject] = useState('');
@@ -33,6 +35,7 @@ const StudentDashboard = () => {
     const [availableSubjects, setAvailableSubjects] = useState<any[]>([]);
     const [selectedSem, setSelectedSem] = useState<string>('');
     const [expandedFolders, setExpandedFolders] = useState<string[]>([]);
+    const { showNotification } = useNotification();
     
     // New Features State
     const [searchQuery, setSearchQuery] = useState('');
@@ -59,12 +62,12 @@ const StudentDashboard = () => {
 
     useEffect(() => {
         const hash = location.hash.replace('#', '');
-        if (['hub', 'search', 'favorites', 'history', 'progress'].includes(hash)) {
+        if (['search', 'favorites', 'history', 'progress'].includes(hash)) {
             setActiveTab(hash);
             if (hash === 'favorites') fetchFavorites();
             if (hash === 'history') fetchAIHistory();
-        } else if (location.hash === '#dashboard') {
-            setActiveTab('hub');
+        } else {
+            setActiveTab('search');
         }
     }, [location.hash]);
 
@@ -206,7 +209,7 @@ const StudentDashboard = () => {
     const handleQuery = async () => {
         if (!query.trim()) return;
         if (mode === 'Class' && !subject) {
-            alert("Please select a Subject Folder to ask questions.");
+            showNotification("Please select a Subject Folder to ask questions.", "warning");
             return;
         }
 
@@ -242,7 +245,6 @@ const StudentDashboard = () => {
             {/* Navigation Tabs */}
             <div className="flex gap-4 border-b border-white/5 pb-4">
                 {[
-                    { id: 'hub', label: 'Syllabus Hub', icon: Book },
                     { id: 'search', label: 'Smart Search', icon: Search },
                     { id: 'favorites', label: 'My Favorites', icon: Heart },
                     { id: 'history', label: 'AI History', icon: History }
@@ -262,181 +264,6 @@ const StudentDashboard = () => {
             </div>
 
             <AnimatePresence mode="wait">
-                {activeTab === 'hub' && (
-                    <motion.div
-                        key="hub"
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -20 }}
-                        className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start"
-                    >
-                        {/* Left Panel */}
-                        <div className="lg:col-span-4 space-y-6">
-                            <div className="card-v2 !p-6">
-                                <div className="flex items-center justify-between mb-6">
-                                    <h3 className="font-black text-[var(--text-primary)] flex items-center gap-2 text-xs uppercase tracking-widest">
-                                        <TrendingUp size={16} className="text-purple-400" />
-                                        Study Activity
-                                    </h3>
-                                    <div className="badge-purple text-[9px]">Now</div>
-                                </div>
-                                <div className="grid grid-cols-2 gap-3">
-                                    <div className="p-4 rounded-2xl bg-purple-500/5 border border-purple-500/10">
-                                        <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest mb-1">Questions</p>
-                                        <span className="text-2xl font-black text-purple-400">{chatHistory.filter(m => m.role === 'user').length}</span>
-                                    </div>
-                                    <div className="p-4 rounded-2xl bg-emerald-500/5 border border-emerald-500/10">
-                                        <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest mb-1">Accuracy</p>
-                                        <span className="text-2xl font-black text-emerald-400">98%</span>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div className="space-y-4">
-                                <div className="px-4 text-[10px] font-black text-slate-600 uppercase tracking-widest flex justify-between items-center">
-                                    Learning Materials
-                                    <select 
-                                        value={selectedSem} 
-                                        onChange={(e) => setSelectedSem(e.target.value)}
-                                        className="bg-transparent border-none outline-none text-[9px] font-black text-teal-400 cursor-pointer"
-                                    >
-                                        {availableSemesters.map(sem => <option key={sem._id} value={sem.semester_name} className="bg-[#0f1923]">{sem.semester_name}</option>)}
-                                    </select>
-                                </div>
-
-                                <div className="max-h-[400px] overflow-y-auto space-y-3 custom-scrollbar pr-1">
-                                    {availableSubjects.map((subj) => (
-                                        <div key={subj._id} className="space-y-2">
-                                            <button 
-                                                onClick={() => setExpandedFolders(prev => prev.includes(subj.name) ? prev.filter(s => s !== subj.name) : [...prev, subj.name])}
-                                                className="w-full text-left p-4 rounded-2xl border flex items-center justify-between bg-[#162032] border-[#243b55] hover:border-teal-500/30 transition-all"
-                                            >
-                                                <div className="flex items-center gap-3">
-                                                    <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${expandedFolders.includes(subj.name) ? 'bg-teal-500 text-white' : 'bg-teal-500/10 text-teal-400 border border-teal-500/20'}`}>
-                                                        <Book size={16} />
-                                                    </div>
-                                                    <span className="text-[11px] font-black text-white uppercase tracking-wider">{subj.name}</span>
-                                                </div>
-                                                <div className="flex items-center gap-2">
-                                                    <span className="text-[9px] font-bold text-slate-500 uppercase">{groupedDocs[subj.name]?.length || 0}</span>
-                                                    <ChevronDown size={14} className={`text-slate-600 transition-transform ${expandedFolders.includes(subj.name) ? 'rotate-180' : ''}`} />
-                                                </div>
-                                            </button>
-                                            
-                                            <AnimatePresence>
-                                                {expandedFolders.includes(subj.name) && (
-                                                    <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden pl-4 space-y-2">
-                                                        {groupedDocs[subj.name]?.map((doc: any) => (
-                                                            <div key={doc._id} className="p-3 rounded-xl border border-white/5 flex items-center justify-between bg-black/10 hover:bg-black/20 transition-all">
-                                                                <div className="flex items-center gap-3 min-w-0">
-                                                                    <FileText size={14} className="text-slate-500 shrink-0" />
-                                                                    <p className="text-[10px] font-bold text-slate-300 truncate">{doc.title || doc.filename}</p>
-                                                                </div>
-                                                                <div className="flex items-center gap-1">
-                                                                    <button onClick={() => toggleBookmark(doc._id)} className={`p-1.5 rounded-lg ${favorites.some(f => f._id === doc._id) ? 'text-pink-500 bg-pink-500/10' : 'text-slate-500 hover:bg-white/5'}`}>
-                                                                        <Heart size={12} fill={favorites.some(f => f._id === doc._id) ? 'currentColor' : 'none'} />
-                                                                    </button>
-                                                                    <button onClick={() => window.open(`${api.defaults.baseURL}/api/download/${doc._id}`, '_blank')} className="p-1.5 rounded-lg text-teal-400 hover:bg-teal-500/10">
-                                                                        <Upload size={12} className="rotate-180" />
-                                                                    </button>
-                                                                </div>
-                                                            </div>
-                                                        ))}
-                                                    </motion.div>
-                                                )}
-                                            </AnimatePresence>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-
-                            <div className="p-6 rounded-2xl border-2 border-dashed border-[#1e3448] bg-[#0f1923]">
-                                <h3 className="font-black text-white text-sm uppercase tracking-widest mb-4 flex items-center gap-2">
-                                    <Upload size={16} className="text-teal-400" />
-                                    My Workspace
-                                </h3>
-                                <label className="flex flex-col items-center justify-center p-6 border border-dashed border-[#243b55] rounded-2xl cursor-pointer bg-[#162032] hover:border-teal-500/30 transition-all">
-                                    <Cpu size={24} className="text-slate-600 mb-2" />
-                                    <p className="text-[9px] font-black uppercase text-slate-500 text-center">{file ? file.name : 'Click to upload personal notes'}</p>
-                                    <input type="file" className="hidden" onChange={(e) => e.target.files && setFile(e.target.files[0])} />
-                                </label>
-                                <button onClick={handleUpload} disabled={!file} className={`btn-primary w-full mt-4 ${!file ? 'opacity-40' : ''}`}>
-                                    Add to Context
-                                </button>
-                            </div>
-                        </div>
-
-                        {/* Right Panel: Chat */}
-                        <div className="lg:col-span-8 flex flex-col h-[750px] rounded-3xl overflow-hidden bg-[#0f1923] border border-white/5 shadow-2xl">
-                            <div className="p-5 border-b border-white/5 flex items-center justify-between bg-[#162032]">
-                                <div className="flex items-center gap-4">
-                                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-600 to-indigo-600 flex items-center justify-center text-white shadow-lg">
-                                        <MessageSquare size={20} />
-                                    </div>
-                                    <div>
-                                        <h3 className="font-black text-white text-lg leading-none mb-1">AI Study Wingman</h3>
-                                        <div className="flex items-center gap-2">
-                                            <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse" />
-                                            <span className="text-[9px] font-black text-slate-500 uppercase tracking-widest">Active • {userProfile?.department}</span>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div className="flex p-1 rounded-xl bg-black/20 border border-white/5">
-                                    {['Class', 'Personal'].map(m => (
-                                        <button key={m} onClick={() => setMode(m)} className={`px-4 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all ${mode === m ? 'bg-teal-500 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}>
-                                            {m}
-                                        </button>
-                                    ))}
-                                </div>
-                            </div>
-
-                            {mode === 'Class' && (
-                                <div className="px-6 py-3 border-b border-white/5 bg-teal-500/5">
-                                    <select value={subject} onChange={(e) => setSubject(e.target.value)} className="w-full bg-transparent text-[10px] font-black uppercase tracking-widest outline-none text-teal-400">
-                                        <option value="" className="bg-[#162032]">Target Subject Area...</option>
-                                        {availableSubjects.map(s => <option key={s._id} value={s.name} className="bg-[#162032]">{s.name}</option>)}
-                                    </select>
-                                </div>
-                            )}
-
-                            <div className="flex-1 overflow-y-auto p-6 space-y-6 custom-scrollbar scroll-smooth">
-                                {chatHistory.map((msg, idx) => (
-                                    <div key={idx} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                                        <div className={`max-w-[80%] p-4 rounded-2xl ${msg.role === 'user' ? 'bg-teal-500 text-white rounded-tr-none' : 'bg-[#162032] text-slate-200 border border-white/5 rounded-tl-none'}`}>
-                                            <p className="text-sm leading-relaxed">{msg.content}</p>
-                                        </div>
-                                    </div>
-                                ))}
-                                {loading && (
-                                    <div className="flex justify-start">
-                                        <div className="bg-[#162032] p-4 rounded-2xl rounded-tl-none border border-white/5 flex gap-2">
-                                            <div className="w-1.5 h-1.5 bg-teal-500 rounded-full animate-bounce" />
-                                            <div className="w-1.5 h-1.5 bg-teal-500 rounded-full animate-bounce [animation-delay:0.2s]" />
-                                            <div className="w-1.5 h-1.5 bg-teal-500 rounded-full animate-bounce [animation-delay:0.4s]" />
-                                        </div>
-                                    </div>
-                                )}
-                                <div ref={chatEndRef} />
-                            </div>
-
-                            <div className="p-5 border-t border-white/5 bg-[#162032]">
-                                <div className="relative">
-                                    <input 
-                                        type="text" 
-                                        value={query} 
-                                        onChange={(e) => setQuery(e.target.value)}
-                                        onKeyDown={(e) => e.key === 'Enter' && handleQuery()}
-                                        placeholder="Ask something about these notes..."
-                                        className="w-full bg-black/20 border border-white/10 rounded-xl py-3 pl-4 pr-12 text-sm text-white focus:border-teal-500 outline-none transition-all"
-                                    />
-                                    <button onClick={handleQuery} className="absolute right-2 top-2 bottom-2 px-3 bg-teal-500 text-white rounded-lg hover:bg-teal-600 transition-all">
-                                        <Send size={16} />
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    </motion.div>
-                )}
 
                 {activeTab === 'search' && (
                     <motion.div key="search" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }} className="max-w-4xl mx-auto space-y-8">

@@ -3,13 +3,14 @@ import { useAuth } from '../context/AuthContext';
 import api from '../api/axios';
 import { useNavigate, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Mail, Lock, LogIn, GraduationCap, ShieldCheck } from 'lucide-react';
+import { Mail, Lock, LogIn, GraduationCap, ShieldCheck, Eye, EyeOff } from 'lucide-react';
 
 const Login = () => {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
+    const [showPassword, setShowPassword] = useState(false);
     const { login } = useAuth();
     const navigate = useNavigate();
 
@@ -160,26 +161,29 @@ const Login = () => {
                             </div>
 
                             <div className="space-y-2">
-                                <div className="flex justify-between items-center">
-                                    <label className="text-xs font-bold uppercase tracking-widest" style={{ color: 'rgba(167,139,250,0.8)' }}>Password</label>
-                                    <a href="#" className="text-xs font-bold transition-colors" style={{ color: '#a78bfa' }}
-                                        onMouseEnter={e => (e.currentTarget.style.color = '#c4b5fd')}
-                                        onMouseLeave={e => (e.currentTarget.style.color = '#a78bfa')}>
-                                        Forgot Password?
-                                    </a>
-                                </div>
+                                <label className="text-xs font-bold uppercase tracking-widest" style={{ color: 'rgba(167,139,250,0.8)' }}>Password</label>
                                 <div className="relative">
                                     <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
                                         <Lock size={16} style={{ color: 'rgba(124,58,237,0.6)' }} />
                                     </div>
                                     <input
-                                        type="password"
-                                        className="input-field-v2 pl-11"
+                                        type={showPassword ? 'text' : 'password'}
+                                        className="input-field-v2 pl-11 pr-11"
                                         placeholder="••••••••••••"
                                         value={password}
                                         onChange={(e) => setPassword(e.target.value)}
                                         required
                                     />
+                                    <button
+                                        type="button"
+                                        className="absolute inset-y-0 right-0 pr-4 flex items-center transition-colors"
+                                        style={{ color: 'rgba(124,58,237,0.4)' }}
+                                        onClick={() => setShowPassword(!showPassword)}
+                                        onMouseEnter={e => (e.currentTarget.style.color = 'rgba(124,58,237,0.8)')}
+                                        onMouseLeave={e => (e.currentTarget.style.color = 'rgba(124,58,237,0.4)')}
+                                    >
+                                        {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                                    </button>
                                 </div>
                             </div>
 

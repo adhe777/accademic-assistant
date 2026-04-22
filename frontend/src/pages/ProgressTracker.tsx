@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
+import { useNavigate } from 'react-router-dom';
 import DashboardLayout from '../components/DashboardLayout';
 import { motion } from 'framer-motion';
 import {
@@ -31,7 +32,15 @@ const StatCard = ({ label, value, icon, color }: { label: string; value: number;
 
 const ProgressTracker = () => {
     const { role } = useAuth();
-    const isTeacher = ['Teacher', 'HOD', 'Admin'].includes(role || '');
+    const navigate = useNavigate();
+    const isTeacher = role === 'Teacher' || role === 'HOD' || role === 'Admin';
+    
+    useEffect(() => {
+        if (role && role !== 'Student') {
+            navigate(role === 'Admin' ? '/admin' : '/teacher-dashboard');
+        }
+    }, [role, navigate]);
+
     const [view, setView] = useState<'my' | 'class'>('my');
 
     // My Progress
@@ -44,12 +53,28 @@ const ProgressTracker = () => {
     const [classCourse, setClassCourse] = useState('');
     const [classSem, setClassSem] = useState('');
     const [courses, setCourses] = useState<any[]>([]);
-    const SEMS = [1, 2, 3, 4, 5, 6, 7, 8].map(n => `Sem ${n}`);
+    const [dynamicSemesters, setDynamicSemesters] = useState<any[]>([]);
 
     useEffect(() => {
         api.get('/api/progress/me').then(r => setMyData(r.data)).catch(() => {}).finally(() => setMyLoading(false));
         if (isTeacher) api.get('/api/management/courses').then(r => setCourses(r.data)).catch(() => {});
     }, []);
+
+    useEffect(() => {
+        const fetchDynamicSems = async () => {
+            if (!classCourse) {
+                setDynamicSemesters([]);
+                return;
+            }
+            try {
+                const res = await api.get(`/api/management/courses/name/${classCourse}/semesters`);
+                setDynamicSemesters(res.data);
+            } catch (err) {
+                console.error("Failed to fetch dynamic sems", err);
+            }
+        };
+        fetchDynamicSems();
+    }, [classCourse]);
 
     const fetchClassProgress = async () => {
         if (!classCourse || !classSem) return;
@@ -198,7 +223,7 @@ const ProgressTracker = () => {
                                     className="rounded-xl px-4 py-3 text-sm outline-none appearance-none"
                                     style={{ background: 'var(--bg-card-2)', border: '1px solid rgba(124,58,237,0.2)', color: 'var(--text-primary)' }}>
                                     <option value="">Select Semester</option>
-                                    {SEMS.map(s => <option key={s} value={s}>{s}</option>)}
+                                    {dynamicSemesters.map(s => <option key={s._id} value={s.semester_name}>{s.semester_name}</option>)}
                                 </select>
                                 <button onClick={fetchClassProgress} disabled={!classCourse || !classSem}
                                     className="px-6 py-3 rounded-xl text-sm font-black transition-all flex items-center gap-2"

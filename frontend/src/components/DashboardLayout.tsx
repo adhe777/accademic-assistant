@@ -1,5 +1,6 @@
 import React from 'react';
 import Sidebar from './Sidebar';
+import Header from './Header';
 import AnnouncementBanner from './AnnouncementBanner';
 
 interface DashboardLayoutProps {
@@ -24,6 +25,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
                     style={{ backgroundImage: 'radial-gradient(#ffffff 1px, transparent 1px)', backgroundSize: '40px 40px' }} 
                 />
 
+                <Header />
                 <AnnouncementBanner />
                 
                 <main className="flex-1 relative overflow-y-auto overflow-x-hidden pt-8 px-4 sm:px-8 lg:px-12 scroll-smooth">

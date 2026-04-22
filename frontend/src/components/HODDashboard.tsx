@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { useNotification } from '../context/NotificationContext';
+
 import api from '../api/axios';
 import {
     Upload, Database, Users, Trash2, Plus, FileText, BookOpen,
@@ -26,7 +28,10 @@ const HODDashboard = () => {
     const [uploadSubject, setUploadSubject] = useState('');
     const [moduleName, setModuleName] = useState('');
     const [uploadType, setUploadType] = useState('Notes');
+    const [isBulk, setIsBulk] = useState(false);
     const [file, setFile] = useState<File | null>(null);
+    const [files, setFiles] = useState<FileList | null>(null);
+    const [isUploading, setIsUploading] = useState(false);
 
     // Manage state
     const [manageSemester, setManageSemester] = useState('');
@@ -40,12 +45,8 @@ const HODDashboard = () => {
     // Teachers state
     const [teachers, setTeachers] = useState<any[]>([]);
     const [loadingTeachers, setLoadingTeachers] = useState(false);
-    const [toastMsg, setToastMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+    const { showNotification } = useNotification();
 
-    const showToast = (text: string, type: 'success' | 'error') => {
-        setToastMsg({ text, type });
-        setTimeout(() => setToastMsg(null), 4000);
-    };
 
     useEffect(() => {
         fetchProfile();
@@ -146,21 +147,53 @@ const HODDashboard = () => {
 
     const handleUpload = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!file || !uploadSemester || !uploadSubject || !profile) return;
+        if (!isBulk && !file) { showNotification("Please select a file to upload", "warning"); return; }
+        if (isBulk && (!files || files.length === 0)) { showNotification("Please select files for bulk upload", "warning"); return; }
+        if (!uploadSemester || !uploadSubject || !profile) return;
+        
+        setIsUploading(true);
         const dept = profile.department || (profile.courses && profile.courses[0]);
         const fd = new FormData();
-        fd.append('file', file);
+        
+        if (isBulk && files) {
+            for (let i = 0; i < files.length; i++) {
+                fd.append('files', files[i]);
+            }
+        } else if (file) {
+            fd.append('file', file);
+        }
+
         fd.append('department', dept);
         fd.append('semester', uploadSemester);
         fd.append('subject', uploadSubject);
         fd.append('context_type', uploadType);
-        fd.append('title', moduleName || file.name);
+        
         try {
-            await api.post('/api/upload', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
-            showToast('File uploaded successfully!', 'success');
-            setFile(null); setModuleName(''); setUploadSubject(''); setUploadSemester('');
+            const endpoint = isBulk ? '/api/bulk-upload' : '/api/upload';
+            if (!isBulk) fd.append('title', moduleName || file!.name);
+            
+            await api.post(endpoint, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+            showNotification(isBulk ? `Bulk upload of ${files?.length} files successful!` : "Uploaded successfully!", "success");
+            setFile(null); setFiles(null); setModuleName(''); setUploadSubject(''); setUploadSemester('');
         } catch (err: any) {
-            showToast(err.response?.data?.detail || 'Upload failed', 'error');
+            showNotification(err.response?.data?.detail || 'Upload failed', 'error');
+        } finally {
+            setIsUploading(false);
+        }
+    };
+
+    const handleDeleteSubject = async (subjectId: string, subjectName: string) => {
+        if (!window.confirm(`Delete folder "${subjectName}" and all its contents? This action cannot be undone.`)) return;
+        try {
+            await api.delete(`/api/subjects/${subjectId}`);
+            setManageSubjects(prev => prev.filter(s => s._id !== subjectId));
+            if (manageSubject === subjectName) {
+                setManageSubject('');
+                setMaterials([]);
+            }
+            showNotification(`Folder "${subjectName}" deleted.`, 'success');
+        } catch (err: any) {
+            showNotification(err.response?.data?.detail || 'Delete failed', 'error');
         }
     };
 
@@ -175,9 +208,9 @@ const HODDashboard = () => {
             await api.post('/api/subjects', { name: newSubjectName.trim(), course_id: course._id, semester_id: semester._id });
             setNewSubjectName('');
             fetchSubjectsForManage();
-            showToast('Folder created!', 'success');
+            showNotification('Folder created!', 'success');
         } catch (err: any) {
-            showToast(err.response?.data?.detail || 'Failed to create folder', 'error');
+            showNotification(err.response?.data?.detail || 'Failed to create folder', 'error');
         } finally { setCreatingSubject(false); }
     };
 
@@ -186,9 +219,9 @@ const HODDashboard = () => {
         try {
             await api.delete(`/api/materials/${id}`);
             setMaterials(prev => prev.filter(m => m._id !== id));
-            showToast('File deleted', 'success');
+            showNotification('File deleted', 'success');
         } catch (err: any) {
-            showToast(err.response?.data?.detail || 'Delete failed', 'error');
+            showNotification(err.response?.data?.detail || 'Delete failed', 'error');
         }
     };
 
@@ -198,7 +231,7 @@ const HODDashboard = () => {
             const res = await api.get('/api/hod/teachers');
             setTeachers(res.data);
         } catch (err: any) {
-            showToast(err.response?.data?.detail || 'Failed to load teachers', 'error');
+            showNotification(err.response?.data?.detail || 'Failed to load teachers', 'error');
         } finally { setLoadingTeachers(false); }
     };
 
@@ -208,10 +241,10 @@ const HODDashboard = () => {
             : `/api/hod/teachers/${teacher._id}/activate`;
         try {
             await api.put(endpoint);
-            showToast(teacher.is_active ? 'Teacher deactivated' : 'Teacher activated', 'success');
+            showNotification(teacher.is_active ? 'Teacher deactivated' : 'Teacher activated', 'success');
             fetchTeachers();
         } catch (err: any) {
-            showToast(err.response?.data?.detail || 'Action failed', 'error');
+            showNotification(err.response?.data?.detail || 'Action failed', 'error');
         }
     };
 
@@ -276,9 +309,19 @@ const HODDashboard = () => {
                     {/* ── UPLOAD TAB ─────────────────────────────────────────── */}
                     {activeTab === 'upload' && (
                         <div className="max-w-3xl mx-auto space-y-8">
-                            <div className="border-b pb-4 mb-8" style={{ borderColor: '#1e3448' }}>
-                                <h3 className="font-black text-white tracking-tight text-xl mb-1">Upload Material</h3>
-                                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Upload notes to {dept} subject folders</p>
+                            <div className="flex items-center justify-between border-b pb-4 mb-8" style={{ borderColor: '#1e3448' }}>
+                                <div>
+                                    <h3 className="font-black text-white tracking-tight text-xl mb-1">Upload Material</h3>
+                                    <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Upload notes to {dept} subject folders</p>
+                                </div>
+                                <div className="flex p-1 rounded-xl bg-black/20 border border-white/5">
+                                    <button type="button" onClick={() => setIsBulk(false)} className={`px-4 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all ${!isBulk ? 'bg-teal-500 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}>
+                                        Single
+                                    </button>
+                                    <button type="button" onClick={() => setIsBulk(true)} className={`px-4 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest transition-all ${isBulk ? 'bg-teal-500 text-white shadow-lg' : 'text-slate-500 hover:text-slate-300'}`}>
+                                        Bulk
+                                    </button>
+                                </div>
                             </div>
                             <form onSubmit={handleUpload} className="space-y-8">
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8 p-8 rounded-3xl border" style={{ background: 'rgba(13,148,136,0.04)', borderColor: 'rgba(45,212,191,0.1)' }}>
@@ -327,18 +370,40 @@ const HODDashboard = () => {
                                 </div>
 
                                 <div className="p-8 rounded-3xl border-2 border-dashed text-center" style={{ borderColor: '#1e3448' }}>
-                                    <input type="file" id="file-upload-hod" accept=".pdf" className="hidden" onChange={e => setFile(e.target.files?.[0] || null)} />
+                                    <input 
+                                        type="file" 
+                                        id="file-upload-hod" 
+                                        accept=".pdf" 
+                                        multiple={isBulk}
+                                        className="hidden" 
+                                        onChange={e => {
+                                            if (isBulk) setFiles(e.target.files);
+                                            else setFile(e.target.files?.[0] || null);
+                                        }} 
+                                    />
                                     <label htmlFor="file-upload-hod" className="cursor-pointer block">
                                         <Upload size={32} className="mx-auto mb-4 text-violet-500 opacity-60" />
-                                        <p className="font-black text-white text-sm mb-1">{file ? file.name : 'Drop your PDF here'}</p>
+                                        <p className="font-black text-white text-sm mb-1">
+                                            {isBulk ? (files && files.length > 0 ? `${files.length} files selected` : "Select Multiple PDF Files") : (file ? file.name : "Select or Drag PDF File")}
+                                        </p>
                                         <p className="text-[9px] uppercase tracking-widest text-slate-500">PDF only · Click to browse</p>
                                     </label>
                                 </div>
 
-                                <button type="submit" disabled={!file || !uploadSemester || !uploadSubject}
+                                <button 
+                                    type="submit" 
+                                    disabled={isUploading || (!isBulk && !file) || (isBulk && (!files || files.length === 0)) || !uploadSemester || !uploadSubject}
                                     className="w-full py-4 rounded-2xl font-black text-xs uppercase tracking-widest text-white transition-all disabled:opacity-40"
-                                    style={{ background: 'linear-gradient(135deg, #7c3aed, #a855f7)', boxShadow: '0 10px 30px rgba(124,58,237,0.3)' }}>
-                                    Upload Document
+                                    style={{ background: 'linear-gradient(135deg, #7c3aed, #a855f7)', boxShadow: '0 10px 30px rgba(124,58,237,0.3)' }}
+                                >
+                                    {isUploading ? (
+                                        <div className="flex items-center justify-center gap-3">
+                                            <Loader2 className="animate-spin" size={16} />
+                                            <span>Processing {isBulk ? files?.length : 1} Files...</span>
+                                        </div>
+                                    ) : (
+                                        <span>{isBulk ? `Bulk Upload ${files?.length || 0} Files` : 'Upload Document'}</span>
+                                    )}
                                 </button>
                             </form>
                         </div>
@@ -365,10 +430,14 @@ const HODDashboard = () => {
                                         <div className="mt-4 space-y-2">
                                             <p className="text-[9px] font-black uppercase tracking-widest text-slate-500">Folders</p>
                                             {manageSubjects.map(s => (
-                                                <button key={s._id} onClick={() => setManageSubject(s.name)}
-                                                    className={`w-full text-left px-4 py-2.5 rounded-xl text-xs font-black transition-all border ${manageSubject === s.name ? 'bg-teal-500/10 border-teal-500/30 text-teal-300' : 'border-transparent text-slate-400 hover:border-white/10'}`}>
-                                                    {s.name}
-                                                </button>
+                                                <div key={s._id} className={`group flex items-center justify-between px-4 py-2.5 rounded-xl text-xs font-black transition-all border cursor-pointer ${manageSubject === s.name ? 'bg-teal-500/10 border-teal-500/30 text-teal-300' : 'border-transparent text-slate-400 hover:border-white/10'}`}
+                                                    onClick={() => setManageSubject(s.name)}>
+                                                    <span className="truncate">{s.name}</span>
+                                                    <button onClick={(e) => { e.stopPropagation(); handleDeleteSubject(s._id, s.name); }}
+                                                        className="text-slate-600 hover:text-rose-400 p-1 rounded-md opacity-0 group-hover:opacity-100 transition-all" title="Delete Folder">
+                                                        <Trash2 size={13} />
+                                                    </button>
+                                                </div>
                                             ))}
                                             <div className="flex gap-2 pt-2">
                                                 <input value={newSubjectName} onChange={e => setNewSubjectName(e.target.value)}
@@ -483,17 +552,7 @@ const HODDashboard = () => {
                 </div>
             </div>
 
-            {/* Toast */}
-            <AnimatePresence>
-                {toastMsg && (
-                    <motion.div initial={{ opacity: 0, y: 50 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 50 }}
-                        className="fixed bottom-8 right-8 z-[999] flex items-center gap-3 px-6 py-4 rounded-2xl border shadow-2xl"
-                        style={{ background: 'var(--bg-card)', borderColor: toastMsg.type === 'success' ? 'rgba(16,185,129,0.3)' : 'rgba(239,68,68,0.3)' }}>
-                        {toastMsg.type === 'success' ? <CheckCircle2 className="text-emerald-400" size={18} /> : <XCircle className="text-rose-400" size={18} />}
-                        <span className="text-sm font-bold text-white">{toastMsg.text}</span>
-                    </motion.div>
-                )}
-            </AnimatePresence>
+            {/* Global Notification System Integrated */}
         </div>
     );
 };

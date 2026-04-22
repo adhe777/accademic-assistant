@@ -228,6 +228,21 @@ router.delete('/users/:id', auth, async (req, res) => {
     }
 });
 
+// Update User Semester
+router.put('/users/:id/semester', auth, async (req, res) => {
+    if (req.user.role !== 'Admin') return res.status(403).json({ detail: "Admin access required" });
+    try {
+        const { semester } = req.body;
+        const user = await User.findById(req.params.id);
+        if (!user) return res.status(404).json({ detail: "User not found" });
+        user.semester = semester;
+        await user.save();
+        res.json({ message: "Semester updated successfully", semester: user.semester });
+    } catch (err) {
+        res.status(500).send("Server Error");
+    }
+});
+
 // Update User Courses/Classes
 router.put('/users/:id/classes', auth, async (req, res) => {
     if (req.user.role !== 'Admin') return res.status(403).json({ detail: "Admin access required" });
@@ -284,6 +299,164 @@ router.get('/analytics', auth, async (req, res) => {
         res.json(analytics);
     } catch (err) {
         console.error("Analytics error:", err);
+        res.status(500).send("Server Error");
+    }
+});
+
+// ─── PROFILE UPDATE WORKFLOW (EXTENDED) ───────────────────────────────────
+
+// Request Profile Change (Name and/or ID Card)
+router.post('/profile/update-request', [auth, upload.single('file')], async (req, res) => {
+    try {
+        const { full_name } = req.body;
+        const user = await User.findOne({ email: req.user.sub });
+        if (!user) return res.status(404).json({ detail: "User not found" });
+
+        // If Admin, update directly
+        if (req.user.role === 'Admin') {
+            if (full_name) user.full_name = full_name;
+            if (req.file) user.id_card = req.file.path;
+            await user.save();
+            return res.json({ message: "Profile updated directly (Admin)", user });
+        }
+
+        // Others: Set to pending
+        if (full_name) user.pending_full_name = full_name;
+        if (req.file) user.pending_id_card = req.file.path;
+        
+        await user.save();
+        res.json({ message: "Verification request submitted", user });
+    } catch (err) {
+        console.error(err);
+        res.status(500).send("Server Error");
+    }
+});
+
+// Update Direct Personal Info (No approval needed)
+router.post('/profile/update-info', auth, async (req, res) => {
+    try {
+        const { age, blood_group, address, phone_number } = req.body;
+        const user = await User.findOne({ email: req.user.sub });
+        if (!user) return res.status(404).json({ detail: "User not found" });
+
+        if (age !== undefined) user.age = age;
+        if (blood_group !== undefined) user.blood_group = blood_group;
+        if (address !== undefined) user.address = address;
+        if (phone_number !== undefined) user.phone_number = phone_number;
+
+        await user.save();
+        res.json({ message: "Profile information updated", user });
+    } catch (err) {
+        res.status(500).send("Server Error");
+    }
+});
+
+// Get pending change requests based on role authority
+router.get('/profile/pending-requests', auth, async (req, res) => {
+    try {
+        const requester = await User.findOne({ email: req.user.sub });
+        if (!requester) return res.status(404).json({ detail: "Requester not found" });
+
+        const role = req.user.role;
+        const depts = [];
+        if (requester.department) depts.push(requester.department.trim());
+        if (requester.courses && requester.courses.length > 0) depts.push(...requester.courses.map(c => c.trim()));
+        const uniqueDepts = [...new Set(depts)].filter(d => d !== '');
+
+        let query = { 
+            $or: [
+                { pending_id_card: { $ne: null } },
+                { pending_full_name: { $ne: null } }
+            ]
+        };
+
+        if (role === 'Admin') {
+            // Admin sees all
+        } else if (role === 'HOD') {
+            query.department = { $in: uniqueDepts.map(d => new RegExp("^" + d + "$", "i")) };
+            query.role = { $in: ['Teacher', 'Student'] };
+        } else if (role === 'Teacher') {
+            query.department = { $in: uniqueDepts.map(d => new RegExp("^" + d + "$", "i")) };
+            query.role = 'Student';
+        } else {
+            return res.status(403).json({ detail: "Unauthorized" });
+        }
+
+        const requests = await User.find(query).select('full_name email role department id_card pending_id_card pending_full_name');
+        res.json(requests);
+    } catch (err) {
+        res.status(500).send("Server Error");
+    }
+});
+
+// Alias for backward compatibility if needed during transition
+router.get('/profile/pending-id-requests', auth, async (req, res) => res.redirect('/auth/profile/pending-requests'));
+
+// Approve Change Request
+router.put('/profile/approve-request/:id', auth, async (req, res) => {
+    try {
+        const requester = await User.findOne({ email: req.user.sub });
+        const target = await User.findById(req.params.id);
+        if (!target) return res.status(404).json({ detail: "Request target not found" });
+
+        const requesterRole = req.user.role;
+        const targetDept = target.department ? target.department.trim() : "";
+        const depts = [];
+        if (requester.department) depts.push(requester.department.trim());
+        if (requester.courses && requester.courses.length > 0) depts.push(...requester.courses.map(c => c.trim()));
+        const isAuthorized = depts.some(d => new RegExp("^" + d + "$", "i").test(targetDept));
+
+        let authorized = false;
+        if (requesterRole === 'Admin') authorized = true;
+        else if (requesterRole === 'HOD' && isAuthorized && ['Teacher', 'Student'].includes(target.role)) authorized = true;
+        else if (requesterRole === 'Teacher' && isAuthorized && target.role === 'Student') authorized = true;
+
+        if (!authorized) return res.status(403).json({ detail: "Unauthorized" });
+
+        // Apply changes
+        if (target.pending_full_name) {
+            target.full_name = target.pending_full_name;
+            target.pending_full_name = null;
+        }
+        if (target.pending_id_card) {
+            target.id_card = target.pending_id_card;
+            target.pending_id_card = null;
+        }
+        
+        await target.save();
+        res.json({ message: "Verification request approved", user: target });
+    } catch (err) {
+        res.status(500).send("Server Error");
+    }
+});
+
+// Reject Change Request
+router.delete('/profile/reject-request/:id', auth, async (req, res) => {
+    try {
+        const requester = await User.findOne({ email: req.user.sub });
+        const target = await User.findById(req.params.id);
+        if (!target) return res.status(404).json({ detail: "User not found" });
+
+        const requesterRole = req.user.role;
+        const targetDept = target.department ? target.department.trim() : "";
+        const depts = [];
+        if (requester.department) depts.push(requester.department.trim());
+        if (requester.courses && requester.courses.length > 0) depts.push(...requester.courses.map(c => c.trim()));
+        const isAuthorized = depts.some(d => new RegExp("^" + d + "$", "i").test(targetDept));
+
+        let authorized = false;
+        if (requesterRole === 'Admin') authorized = true;
+        else if (requesterRole === 'HOD' && isAuthorized && ['Teacher', 'Student'].includes(target.role)) authorized = true;
+        else if (requesterRole === 'Teacher' && isAuthorized && target.role === 'Student') authorized = true;
+
+        if (!authorized) return res.status(403).json({ detail: "Unauthorized" });
+
+        target.pending_id_card = null;
+        target.pending_full_name = null;
+        await target.save();
+
+        res.json({ message: "Request rejected" });
+    } catch (err) {
         res.status(500).send("Server Error");
     }
 });

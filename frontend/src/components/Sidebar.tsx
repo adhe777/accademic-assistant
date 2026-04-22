@@ -14,7 +14,8 @@ import {
     Bot,
     TrendingUp,
     Menu,
-    X
+    X,
+    User
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -29,36 +30,33 @@ const Sidebar = () => {
     const menuItems = {
         Student: [
             { name: 'Dashboard', icon: LayoutDashboard, path: '/student-dashboard#dashboard' },
-            { name: 'Syllabus Hub', icon: BookOpen, path: '/student-dashboard#hub' },
+            { name: 'Syllabus Hub', icon: BookOpen, path: '/syllabus-hub' },
             { name: 'AI Assistant', icon: Bot, path: '/ai-assistant' },
             { name: 'Assignments', icon: ClipboardList, path: '/assignments' },
             { name: 'My Progress', icon: TrendingUp, path: '/progress' },
-            { name: 'Notifications', icon: Bell, path: '/notifications' },
+            { name: 'My Profile', icon: User, path: '/profile' },
         ],
         Teacher: [
             { name: 'Dashboard', icon: LayoutDashboard, path: '/teacher-dashboard#dashboard' },
             { name: 'Upload Material', icon: BookOpen, path: '/teacher-dashboard#upload' },
             { name: 'File Repository', icon: Database, path: '/teacher-dashboard#view' },
-            { name: 'AI Assistant', icon: Bot, path: '/ai-assistant' },
             { name: 'Assignments', icon: ClipboardList, path: '/assignments' },
-            { name: 'Class Progress', icon: TrendingUp, path: '/progress' },
-            { name: 'Notifications', icon: Bell, path: '/notifications' },
+            { name: 'User Management', icon: Users, path: '/user-management' },
+            { name: 'My Profile', icon: User, path: '/profile' },
         ],
         HOD: [
             { name: 'Dashboard', icon: LayoutDashboard, path: '/hod-dashboard#upload' },
             { name: 'Upload Material', icon: BookOpen, path: '/hod-dashboard#upload' },
             { name: 'File Repository', icon: Database, path: '/hod-dashboard#view' },
-            { name: 'Dept. Teachers', icon: Users, path: '/hod-dashboard#teachers' },
+            { name: 'User Management', icon: Users, path: '/user-management' },
             { name: 'Assignments', icon: ClipboardList, path: '/assignments' },
-            { name: 'Class Progress', icon: TrendingUp, path: '/progress' },
-            { name: 'Notifications', icon: Bell, path: '/notifications' },
+            { name: 'My Profile', icon: User, path: '/profile' },
         ],
         Admin: [
             { name: 'Analytics', icon: Activity, path: '/admin#analytics' },
             { name: 'Pending Requests', icon: UserCheck, path: '/admin#pending' },
             { name: 'User Directory', icon: Users, path: '/admin#all' },
             { name: 'Course Management', icon: GraduationCap, path: '/admin/course-management' },
-            { name: 'Notifications', icon: Bell, path: '/notifications' },
         ],
     };
 

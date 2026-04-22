@@ -17,37 +17,37 @@ router.post('/send', auth, async (req, res) => {
 
         // Fetch sender for ID
         const sender = await User.findOne({ email: req.user.sub });
-        if (!sender) return res.status(404).json({ detail: 'Sender not found' });
+        if (!sender) return res.status(404).json({ detail: 'Sender record not found.' });
+
+        // Robust Authority Check (Multi-dept and Case-insensitive)
+        const requesterDepts = [];
+        if (sender.department) requesterDepts.push(sender.department.trim());
+        if (sender.courses && sender.courses.length > 0) {
+            requesterDepts.push(...sender.courses.map(c => c.trim()));
+        }
+        
+        const isAuthorized = requesterDepts.some(d => new RegExp("^" + d + "$", "i").test(course.trim()));
 
         // ─── Role Access Validation ───────────────────────────────────────────
+        if (senderRole === 'Admin') {
+            // Admin has global authority
+        } else if (senderRole === 'HOD' || senderRole === 'Teacher') {
+            // Check cross-departmental access
+            if (!isAuthorized) {
+                return res.status(403).json({ detail: `Unauthorized: You do not have authority over the course "${course}".` });
+            }
 
-        if (senderRole === 'Teacher') {
-            // Teacher → can only send to Students
-            if (target_role !== 'Student') {
+            // Teacher secondary restriction: Only to Students
+            if (senderRole === 'Teacher' && target_role !== 'Student') {
                 return res.status(403).json({ detail: 'Teachers can only send notifications to Students.' });
             }
-            // Teacher → can only send to their own courses
-            if (!sender.courses.includes(course)) {
-                return res.status(403).json({ detail: `You are not assigned to course "${course}".` });
-            }
-        } else if (senderRole === 'HOD') {
-            // HOD → can send to Teachers or Students in their own department
-            const dept = sender.department || (sender.courses && sender.courses[0]);
-            if (!dept) return res.status(403).json({ detail: 'HOD has no department assigned.' });
-            if (course !== dept) {
-                return res.status(403).json({ detail: `You can only send to your department: "${dept}".` });
-            }
-            if (!['Student', 'Teacher'].includes(target_role)) {
+
+            // HOD secondary restriction: Only to Students/Teachers
+            if (senderRole === 'HOD' && !['Student', 'Teacher'].includes(target_role)) {
                 return res.status(403).json({ detail: 'HOD can only target Students or Teachers.' });
             }
-        } else if (senderRole === 'Admin') {
-            // Admin → can send to anyone, any course
-            const allowedTargets = ['Student', 'Teacher', 'HOD', 'All'];
-            if (!allowedTargets.includes(target_role)) {
-                return res.status(400).json({ detail: 'Invalid target_role.' });
-            }
         } else {
-            return res.status(403).json({ detail: 'You do not have permission to send notifications.' });
+            return res.status(403).json({ detail: 'Insufficient permissions.' });
         }
 
         // ─── Create Notification ──────────────────────────────────────────────

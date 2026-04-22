@@ -1,8 +1,8 @@
-from fastapi import FastAPI, UploadFile, File, Body
+from fastapi import FastAPI, UploadFile, File, Body, Form, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from ocr_service import extract_text_from_file
 from ai_service import ai_service as ai
-from prompts import SYSTEM_PROMPT, NOTES_SYSTEM_PROMPT, TOPIC_BREAKDOWN_PROMPT
+from prompts import SYSTEM_PROMPT, NOTES_SYSTEM_PROMPT, TOPIC_BREAKDOWN_PROMPT, PERSONAL_STUDY_PROMPT
 from pydantic import BaseModel
 import shutil
 import os
@@ -11,7 +11,6 @@ import re
 
 app = FastAPI(title="Academic Assistant - AI Microservice")
 
-# Update CORS to allow requests from the new Node.js backend
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5000", "http://localhost:5180", "http://localhost:5181", "http://localhost:5182"],
@@ -19,6 +18,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# ─── Request models ────────────────────────────────────────────────────────────
 
 class AIQueryRequest(BaseModel):
     query: str
@@ -37,6 +38,16 @@ class TopicBreakdownRequest(BaseModel):
     subject: str
     user_dept: str
     user_sem: str
+
+class PersonalQueryRequest(BaseModel):
+    query: str
+    user_email: str
+    chat_history: list = []
+
+class PersonalClearRequest(BaseModel):
+    user_email: str
+
+# ─── Standard Routes ───────────────────────────────────────────────────────────
 
 @app.get("/")
 async def root():
@@ -60,7 +71,6 @@ async def generate_notes(req: NotesRequest):
     """Generates structured study notes (summary, key points, questions) from syllabus context."""
     full_prompt = f"{NOTES_SYSTEM_PROMPT}\n\n[COURSE METADATA]\nDEPT: {req.user_dept}\nSEM: {req.user_sem}\nSUBJECT: {req.subject}\n\n[CONTEXT]\n{req.context}\n\nRespond with the JSON object only."
     raw = ai.generate_answer(full_prompt)
-    # Extract JSON from the response (Gemini sometimes wraps in markdown)
     try:
         match = re.search(r'\{[\s\S]+\}', raw)
         if match:
@@ -81,3 +91,52 @@ async def analyze_subject(req: TopicBreakdownRequest):
         return json.loads(raw)
     except Exception:
         return {"raw": raw, "error": "Could not parse structured JSON. Raw response returned."}
+
+# ─── Personal Study Mode Routes ────────────────────────────────────────────────
+
+@app.post("/personal-upload")
+async def personal_upload(file: UploadFile = File(...), user_email: str = Form(...)):
+    """
+    Receives a PDF from the Node backend.
+    Extracts text, chunks it, embeds chunks, and stores in the user's session.
+    """
+    # Validate: PDF only
+    if not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Only PDF files are supported.")
+
+    try:
+        text = await extract_text_from_file(file)
+    except Exception as e:
+        print(f"Extraction Error: {e}")
+        raise HTTPException(status_code=422, detail="Unable to process this file. Please upload a valid PDF.")
+
+    if not text or len(text.strip()) < 50:
+        raise HTTPException(status_code=422, detail="Unable to extract readable text from this PDF.")
+
+    chunk_count = ai.store_personal_session(user_email, text)
+    return {
+        "message": f"Document processed successfully. {chunk_count} knowledge chunks extracted.",
+        "chunk_count": chunk_count,
+        "filename": file.filename
+    }
+
+
+@app.post("/personal-query")
+async def personal_query(req: PersonalQueryRequest):
+    """
+    Answers a student's question ONLY based on their uploaded document (RAG).
+    Strictly grounded — no external knowledge used.
+    """
+    answer = ai.generate_personal_answer(req.user_email, req.query, req.chat_history)
+    return {"response": answer}
+
+
+@app.post("/personal-clear")
+async def personal_clear(req: PersonalClearRequest):
+    """Clears the user's personal study session."""
+    ai.clear_personal_session(req.user_email)
+    return {"message": "Personal study context cleared."}
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8080)

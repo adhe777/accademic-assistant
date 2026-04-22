@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import api from '../api/axios';
 import { useNavigate, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -12,7 +12,9 @@ import {
     IdCard,
     Upload,
     Building,
-    ChevronDown
+    ChevronDown,
+    Eye,
+    EyeOff
 } from 'lucide-react';
 
 const Register = () => {
@@ -34,9 +36,12 @@ const Register = () => {
     const [courses, setCourses] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
     const [showSuccess, setShowSuccess] = useState(false);
+    const [showPassword, setShowPassword] = useState(false);
     const navigate = useNavigate();
 
-    React.useEffect(() => {
+    const [availableSemesters, setAvailableSemesters] = useState<any[]>([]);
+
+    useEffect(() => {
         const fetchCourses = async () => {
             try {
                 const res = await api.get('/api/management/courses');
@@ -47,6 +52,26 @@ const Register = () => {
         };
         fetchCourses();
     }, []);
+
+    // Robust Sync Effect: Watches both department selection and courses data availability
+    useEffect(() => {
+        if (!formData.department) {
+            setAvailableSemesters([]);
+            return;
+        }
+        
+        const deptTrimmed = (formData.department || "").trim().toLowerCase();
+        const selectedCourse = courses.find((c: any) => 
+            (c.course_name || "").trim().toLowerCase() === deptTrimmed
+        );
+        
+        if (selectedCourse && selectedCourse.semesters) {
+            setAvailableSemesters(selectedCourse.semesters);
+        } else {
+            console.log("No semesters found for:", deptTrimmed, "in:", courses.map(c => c.course_name));
+            setAvailableSemesters([]);
+        }
+    }, [formData.department, courses]);
 
     const SuccessModal = () => (
         <motion.div
@@ -79,7 +104,13 @@ const Register = () => {
     );
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-        setFormData({ ...formData, [e.target.name]: e.target.value });
+        const { name, value } = e.target;
+        setFormData(prev => ({ ...prev, [name]: value }));
+
+        if (name === 'department') {
+            // Reset semester when department truly changes
+            setFormData(prev => ({ ...prev, semester: '' }));
+        }
     };
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -250,7 +281,24 @@ const Register = () => {
                                         <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-600">
                                             <Lock size={18} strokeWidth={2.5} />
                                         </div>
-                                        <input name="password" type="password" className="input-field-v2 pl-12" placeholder="••••••••••••" onChange={handleChange} required />
+                                        <input
+                                            name="password"
+                                            type={showPassword ? 'text' : 'password'}
+                                            className="input-field-v2 pl-12 pr-12"
+                                            placeholder="••••••••••••"
+                                            onChange={handleChange}
+                                            required
+                                        />
+                                        <button
+                                            type="button"
+                                            className="absolute inset-y-0 right-0 pr-4 flex items-center transition-colors"
+                                            style={{ color: 'rgba(124,58,237,0.4)' }}
+                                            onClick={() => setShowPassword(!showPassword)}
+                                            onMouseEnter={e => (e.currentTarget.style.color = 'rgba(124,58,237,0.7)')}
+                                            onMouseLeave={e => (e.currentTarget.style.color = 'rgba(124,58,237,0.4)')}
+                                        >
+                                            {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                                        </button>
                                     </div>
                                 </div>
                             </div>
@@ -278,6 +326,7 @@ const Register = () => {
                                     </div>
                                 </div>
                             </div>
+                            
                             
                             {role === 'Teacher' && (
                                 <div className="space-y-4">
@@ -337,8 +386,8 @@ const Register = () => {
                                                         value={formData.semester}
                                                     >
                                                         <option value="" disabled className="bg-[#162032]">Select Semester</option>
-                                                        {[1, 2, 3, 4, 5, 6, 7, 8].map(num => (
-                                                            <option key={num} value={`Sem ${num}`} className="bg-[#162032]">Semester {num}</option>
+                                                        {availableSemesters.map(sem => (
+                                                            <option key={sem._id} value={sem.semester_name} className="bg-[#162032]">{sem.semester_name}</option>
                                                         ))}
                                                     </select>
                                                     <div className="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none text-slate-600">

@@ -1,8 +1,11 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
 import DashboardLayout from '../components/DashboardLayout';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useNotification } from '../context/NotificationContext';
+
 import {
     ClipboardList, Plus, X, Calendar, CheckCircle2,
     Upload, Loader2, FileText, Users, Send
@@ -13,12 +16,14 @@ interface Assignment {
     course: string; semester: string; subject?: string;
     due_date: string; created_by: string; created_by_name?: string;
     createdAt: string;
+    submission_status?: string;
 }
 
 interface Submission { _id: string; student_name: string; student_email: string; response_text: string; file_name?: string; createdAt: string; }
 
 const Assignments = () => {
     const { role } = useAuth();
+    const navigate = useNavigate();
     const isTeacher = ['Teacher', 'HOD', 'Admin'].includes(role || '');
     const [assignments, setAssignments] = useState<Assignment[]>([]);
     const [loading, setLoading] = useState(true);
@@ -27,28 +32,38 @@ const Assignments = () => {
     const [submissions, setSubmissions] = useState<Submission[]>([]);
     const [submissionsLoading, setSubmissionsLoading] = useState(false);
     const [courses, setCourses] = useState<any[]>([]);
-    const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
-
-    // Student submission form
+    const [showSubmitForm, setShowSubmitForm] = useState<string | null>(null);
+    const { showNotification, confirm } = useNotification();
     const [submitText, setSubmitText] = useState('');
     const [submitFile, setSubmitFile] = useState<File | null>(null);
     const [submitLoading, setSubmitLoading] = useState(false);
-    const [showSubmitForm, setShowSubmitForm] = useState<string | null>(null);
 
     // Create form
     const [form, setForm] = useState({ title: '', description: '', course: '', semester: '', subject: '', due_date: '' });
     const [createLoading, setCreateLoading] = useState(false);
-    const SEMS = [1, 2, 3, 4, 5, 6, 7, 8].map(n => `Sem ${n}`);
+    const [dynamicSemesters, setDynamicSemesters] = useState<any[]>([]);
 
     useEffect(() => {
-        api.get('/auth/me').then(r => setCourses(r.data?.courses || [])).catch(() => {});
         api.get('/api/management/courses').then(r => setCourses(r.data)).catch(() => {});
         fetchAssignments();
     }, []);
 
     useEffect(() => {
-        if (toast) { const t = setTimeout(() => setToast(null), 4000); return () => clearTimeout(t); }
-    }, [toast]);
+        const fetchDynamicSems = async () => {
+            if (!form.course) {
+                setDynamicSemesters([]);
+                return;
+            }
+            try {
+                const res = await api.get(`/api/management/courses/name/${form.course}/semesters`);
+                setDynamicSemesters(res.data);
+            } catch (err) {
+                console.error("Failed to fetch dynamic sems", err);
+            }
+        };
+        fetchDynamicSems();
+    }, [form.course]);
+
 
     const fetchAssignments = async () => {
         setLoading(true);
@@ -56,7 +71,7 @@ const Assignments = () => {
             const res = await api.get('/api/assignments');
             setAssignments(res.data);
         } catch (err: any) {
-            setToast({ msg: err.response?.data?.detail || 'Failed to load assignments', type: 'error' });
+            showNotification(err.response?.data?.detail || 'Failed to load assignments', 'error');
         } finally { setLoading(false); }
     };
 
@@ -66,7 +81,7 @@ const Assignments = () => {
             const res = await api.get(`/api/assignments/${id}/submissions`);
             setSubmissions(res.data);
         } catch (err: any) {
-            setToast({ msg: err.response?.data?.detail || 'Failed to load submissions', type: 'error' });
+            showNotification(err.response?.data?.detail || 'Failed to load submissions', 'error');
         } finally { setSubmissionsLoading(false); }
     };
 
@@ -75,24 +90,30 @@ const Assignments = () => {
         setCreateLoading(true);
         try {
             await api.post('/api/assignments', form);
-            setToast({ msg: 'Assignment created successfully!', type: 'success' });
+            showNotification('Assignment created successfully!', 'success');
             setShowCreate(false);
             setForm({ title: '', description: '', course: '', semester: '', subject: '', due_date: '' });
             fetchAssignments();
         } catch (err: any) {
-            setToast({ msg: err.response?.data?.detail || 'Failed to create assignment', type: 'error' });
+            showNotification(err.response?.data?.detail || 'Failed to create assignment', 'error');
         } finally { setCreateLoading(false); }
     };
 
     const handleDelete = async (id: string) => {
-        if (!window.confirm('Delete this assignment and all submissions?')) return;
+        const ok = await confirm({
+            title: 'Delete Assignment',
+            message: 'Are you sure you want to delete this assignment? All student submissions will be permanently removed.',
+            confirmLabel: 'Delete All',
+            cancelLabel: 'Cancel'
+        });
+        if (!ok) return;
         try {
             await api.delete(`/api/assignments/${id}`);
             setAssignments(prev => prev.filter(a => a._id !== id));
             if (selectedAssignment?._id === id) setSelectedAssignment(null);
-            setToast({ msg: 'Assignment deleted.', type: 'success' });
+            showNotification('Assignment deleted.', 'success');
         } catch (err: any) {
-            setToast({ msg: err.response?.data?.detail || 'Failed to delete', type: 'error' });
+            showNotification(err.response?.data?.detail || 'Failed to delete', 'error');
         }
     };
 
@@ -103,10 +124,10 @@ const Assignments = () => {
             fd.append('response_text', submitText);
             if (submitFile) fd.append('file', submitFile);
             await api.post(`/api/assignments/${assignmentId}/submit`, fd);
-            setToast({ msg: 'Submitted successfully!', type: 'success' });
+            showNotification('Submitted successfully!', 'success');
             setShowSubmitForm(null); setSubmitText(''); setSubmitFile(null);
         } catch (err: any) {
-            setToast({ msg: err.response?.data?.detail || 'Submission failed. You may have already submitted.', type: 'error' });
+            showNotification(err.response?.data?.detail || 'Submission failed. You may have already submitted.', 'error');
         } finally { setSubmitLoading(false); }
     };
 
@@ -180,26 +201,55 @@ const Assignments = () => {
                                             {daysLeft(a.due_date)}
                                         </span>
                                     </div>
-                                    <p className="text-xs leading-relaxed line-clamp-2" style={{ color: 'var(--text-secondary)' }}>{a.description}</p>
+                                    <div className="flex items-center gap-2">
+                                        <p className="text-xs leading-relaxed line-clamp-2 pr-4 flex-1" style={{ color: 'var(--text-secondary)' }}>{a.description}</p>
+                                        {!isTeacher && a.submission_status && (
+                                            <div className="flex flex-col items-end gap-1 shrink-0">
+                                                <span className="text-[8px] font-black uppercase tracking-widest leading-none" style={{ color: 'var(--text-muted)' }}>Status</span>
+                                                <span className="text-[10px] font-black px-3 py-1 rounded-lg shrink-0 shadow-lg"
+                                                    style={a.submission_status === 'Approved' 
+                                                        ? { background: 'rgba(16,185,129,0.15)', color: '#10b981', border: '1px solid rgba(16,185,129,0.3)', boxShadow: '0 0 15px rgba(16,185,129,0.1)' }
+                                                        : a.submission_status === 'Disapproved'
+                                                        ? { background: 'rgba(239,68,68,0.15)', color: '#ef4444', border: '1px solid rgba(239,68,68,0.3)', boxShadow: '0 0 15px rgba(239,68,68,0.1)' }
+                                                        : a.submission_status === 'Submitted'
+                                                        ? { background: 'rgba(56,189,248,0.15)', color: '#38bdf8', border: '1px solid rgba(56,189,248,0.3)' }
+                                                        : { background: 'rgba(245,158,11,0.15)', color: '#f59e0b', border: '1px solid rgba(245,158,11,0.3)' }}>
+                                                    {a.submission_status === 'Pending' ? 'Submitted' : a.submission_status}
+                                                </span>
+                                            </div>
+                                        )}
+                                    </div>
                                     <div className="flex items-center justify-between pt-2 border-t" style={{ borderColor: 'rgba(255,255,255,0.04)' }}>
                                         <div className="flex items-center gap-1.5" style={{ color: 'var(--text-muted)' }}>
                                             <Calendar size={12} />
                                             <span className="text-[10px] font-bold">{new Date(a.due_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
                                         </div>
-                                        {!isTeacher && !isPastDue(a.due_date) && (
-                                            <button onClick={e => { e.stopPropagation(); setShowSubmitForm(a._id); }}
-                                                className="flex items-center gap-1.5 text-[10px] font-black px-3 py-1.5 rounded-lg transition-all"
-                                                style={{ background: 'rgba(13,148,136,0.1)', color: '#34d399', border: '1px solid rgba(13,148,136,0.2)' }}>
-                                                <Send size={11} /> Submit
-                                            </button>
-                                        )}
-                                        {isTeacher && (
-                                            <button onClick={e => { e.stopPropagation(); handleDelete(a._id); }}
-                                                className="text-[10px] font-black px-3 py-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-all"
-                                                style={{ background: 'rgba(239,68,68,0.1)', color: '#f87171', border: '1px solid rgba(239,68,68,0.2)' }}>
-                                                Delete
-                                            </button>
-                                        )}
+                                        <div className="flex items-center gap-2">
+                                            {isTeacher && (
+                                                <button onClick={e => { e.stopPropagation(); navigate(`/assignments/${a._id}/management`); }}
+                                                    className="flex items-center gap-1.5 text-[10px] font-black px-3 py-1.5 rounded-lg transition-all"
+                                                    style={{ background: 'rgba(124,58,237,0.1)', color: '#a78bfa', border: '1px solid rgba(124,58,237,0.2)' }}>
+                                                    Manage
+                                                </button>
+                                            )}
+                                            {!isTeacher && !isPastDue(a.due_date) && (a.submission_status === 'Not Submitted' || a.submission_status === 'Disapproved') && (
+                                                <button onClick={e => { e.stopPropagation(); setShowSubmitForm(a._id); }}
+                                                    className="flex items-center gap-1.5 text-[10px] font-black px-4 py-2 rounded-lg transition-all shadow-lg"
+                                                    style={a.submission_status === 'Disapproved'
+                                                        ? { background: 'linear-gradient(135deg,#ef4444,#f87171)', color: 'white', boxShadow: '0 0 20px rgba(239,68,68,0.3)' }
+                                                        : { background: 'linear-gradient(135deg,#0d9488,#14b8a6)', color: 'white', boxShadow: '0 0 20px rgba(13,148,136,0.3)' }}>
+                                                    <Send size={11} />
+                                                    {a.submission_status === 'Disapproved' ? 'Re-upload Assignment' : 'Submit Assignment'}
+                                                </button>
+                                            )}
+                                            {isTeacher && (
+                                                <button onClick={e => { e.stopPropagation(); handleDelete(a._id); }}
+                                                    className="text-[10px] font-black px-3 py-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-all"
+                                                    style={{ background: 'rgba(239,68,68,0.1)', color: '#f87171', border: '1px solid rgba(239,68,68,0.2)' }}>
+                                                    Delete
+                                                </button>
+                                            )}
+                                        </div>
                                     </div>
                                 </div>
                             </motion.div>
@@ -345,11 +395,10 @@ const Assignments = () => {
                                     </div>
                                     <div>
                                         <label className="text-[10px] font-black uppercase tracking-widest mb-1.5 block" style={{ color: 'var(--text-muted)' }}>Semester</label>
-                                        <select value={form.semester} onChange={e => setForm(prev => ({ ...prev, semester: e.target.value }))} required
-                                            className="w-full rounded-xl px-4 py-3 text-sm outline-none appearance-none"
-                                            style={{ background: 'var(--bg-card-2)', border: '1px solid rgba(13,148,136,0.15)', color: 'var(--text-primary)' }}>
-                                            <option value="">Select Sem</option>
-                                            {SEMS.map(s => <option key={s} value={s}>{s}</option>)}
+                                        <select value={form.semester} onChange={e => setForm({ ...form, semester: e.target.value })}
+                                            className="w-full bg-black/40 border border-white/10 rounded-2xl p-4 text-xs text-white focus:border-teal-500 outline-none transition-all" required>
+                                            <option value="">Select Semester</option>
+                                            {dynamicSemesters.map(s => <option key={s._id} value={s.semester_name}>{s.semester_name}</option>)}
                                         </select>
                                     </div>
                                 </div>
@@ -370,20 +419,7 @@ const Assignments = () => {
                 )}
             </AnimatePresence>
 
-            {/* Toast */}
-            <AnimatePresence>
-                {toast && (
-                    <motion.div initial={{ opacity: 0, y: 40 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                        className="fixed bottom-8 right-8 z-[200] flex items-center gap-4 px-6 py-4 rounded-2xl"
-                        style={{ background: 'var(--bg-card)', border: toast.type === 'success' ? '1px solid rgba(13,148,136,0.3)' : '1px solid rgba(239,68,68,0.25)', boxShadow: '0 20px 40px rgba(0,0,0,0.5)' }}>
-                        <div className="w-8 h-8 rounded-xl flex items-center justify-center"
-                            style={toast.type === 'success' ? { background: 'rgba(13,148,136,0.15)', color: '#34d399' } : { background: 'rgba(239,68,68,0.1)', color: '#f87171' }}>
-                            {toast.type === 'success' ? <CheckCircle2 size={16} /> : <X size={16} />}
-                        </div>
-                        <p className="text-sm font-black text-white">{toast.msg}</p>
-                    </motion.div>
-                )}
-            </AnimatePresence>
+            {/* Global Notification System Integrated */}
         </DashboardLayout>
     );
 };

@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { useNotification } from '../context/NotificationContext';
+
 import api from '../api/axios';
 import {
     Upload,
@@ -29,7 +31,7 @@ const TeacherDashboard = () => {
     const [selectedClass, setSelectedClass] = useState('');
     const [allAvailableCourses, setAllAvailableCourses] = useState<any[]>([]);
     const [availableSemesters, setAvailableSemesters] = useState<any[]>([]);
-    const [statusMsg, setStatusMsg] = useState('');
+    const { showNotification } = useNotification();
 
     // Upload State
     const [uploadSemester, setUploadSemester] = useState('');
@@ -40,6 +42,7 @@ const TeacherDashboard = () => {
     const [isBulk, setIsBulk] = useState(false);
     const [file, setFile] = useState<File | null>(null);
     const [files, setFiles] = useState<FileList | null>(null);
+    const [isUploading, setIsUploading] = useState(false);
 
     // Versioning State
     const [selectedVersionGroup, setSelectedVersionGroup] = useState<string | null>(null);
@@ -164,20 +167,17 @@ const TeacherDashboard = () => {
         finally { setLoadingMaterials(false); }
     };
 
-    const showMsg = (msg: string) => {
-        setStatusMsg(msg);
-        setTimeout(() => setStatusMsg(''), 3000);
-    };
 
     // --- UPLOAD TAB ACTIONS ---
     const handleUpload = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!isBulk && !file) { showMsg("Please select a file to upload"); return; }
-        if (isBulk && (!files || files.length === 0)) { showMsg("Please select files for bulk upload"); return; }
-        if (!selectedClass) { showMsg("Please select a course"); return; }
-        if (!uploadSemester) { showMsg("Please select a semester"); return; }
-        if (!uploadSubject) { showMsg("Subject folder is mandatory for upload."); return; }
+        if (!isBulk && !file) { showNotification("Please select a file to upload", "warning"); return; }
+        if (isBulk && (!files || files.length === 0)) { showNotification("Please select files for bulk upload", "warning"); return; }
+        if (!selectedClass) { showNotification("Please select a course", "warning"); return; }
+        if (!uploadSemester) { showNotification("Please select a semester", "warning"); return; }
+        if (!uploadSubject) { showNotification("Subject folder is mandatory for upload.", "warning"); return; }
         
+        setIsUploading(true);
         const formData = new FormData();
         if (isBulk && files) {
             for (let i = 0; i < files.length; i++) {
@@ -194,12 +194,16 @@ const TeacherDashboard = () => {
         formData.append('context_type', uploadType);
         
         try {
-            setStatusMsg(isBulk ? "Uploading multiple files..." : "Uploading...");
             const endpoint = isBulk ? '/api/bulk-upload' : '/api/upload';
             await api.post(endpoint, formData, { headers: { 'Content-Type': 'multipart/form-data' } });
-            showMsg(isBulk ? `Bulk upload of ${files?.length} files successful!` : "Uploaded successfully!");
+            showNotification(isBulk ? `Bulk upload of ${files?.length} files successful!` : "Uploaded successfully!", "success");
             setFile(null); setFiles(null); setModuleName(''); 
-        } catch (e) { console.error(e); showMsg("Upload failed."); }
+        } catch (e) { 
+            console.error(e); 
+            showNotification("Upload failed.", "error"); 
+        } finally {
+            setIsUploading(false);
+        }
     };
 
     const fetchVersionHistory = async (groupId: string) => {
@@ -217,11 +221,11 @@ const TeacherDashboard = () => {
         if (!newSubjectName.trim()) return;
         const course = allAvailableCourses.find(c => c.course_name === selectedClass);
         const sem = availableSemesters.find(s => s.semester_name === manageSemester);
-        if (!course || !sem) return showMsg("Course and Semester required");
+        if (!course || !sem) return showNotification("Course and Semester required", "warning");
 
         // Prevent duplicate names locally before API call
         if (manageSubjects.some(s => s.name.toLowerCase() === newSubjectName.trim().toLowerCase())) {
-            return showMsg("Subject folder already exists in this semester.");
+            return showNotification("Subject folder already exists in this semester.", "warning");
         }
 
         try {
@@ -233,46 +237,36 @@ const TeacherDashboard = () => {
             });
             setManageSubjects([...manageSubjects, res.data]);
             setNewSubjectName('');
-            showMsg("Subject folder created!");
+            showNotification("Subject folder created!", "success");
         } catch (e: any) {
-            showMsg(e.response?.data?.detail || "Failed to create subject");
+            showNotification(e.response?.data?.detail || "Failed to create subject", "error");
         } finally {
             setCreatingSubject(false);
         }
     };
 
     const handleDeleteSubject = async (subjectId: string, subjectName: string) => {
-        // Validation: Block folder deletion if files exist
+        if (!window.confirm(`Delete folder "${subjectName}" and all its contents? This action cannot be undone.`)) return;
         try {
-            const res = await api.get(`/api/documents`, { params: { course: selectedClass, semester: manageSemester } });
-            const filesInSubject = res.data.filter((m: any) => m.subject === subjectName);
-            if (filesInSubject.length > 0) {
-                return showMsg("Cannot delete folder: Files exist inside this subject.");
-            }
-
-            if (!window.confirm(`Delete folder "${subjectName}"?`)) return;
             await api.delete(`/api/subjects/${subjectId}`, { params: { course_name: selectedClass } });
             setManageSubjects(manageSubjects.filter(s => s._id !== subjectId));
             if (manageSubject === subjectName) setManageSubject('');
-            showMsg("Subject deleted.");
+            showNotification(`Folder "${subjectName}" deleted.`, "success");
         } catch (e: any) {
-            showMsg(e.response?.data?.detail || "Delete subject failed");
+            showNotification(e.response?.data?.detail || "Delete subject failed", "error");
         }
     };
 
     const handleDeleteFile = async (id: string, uploadedBy: string) => {
         if (profile?.email !== uploadedBy) {
-            return showMsg("You can only delete your own uploaded notes.");
+            return showNotification("You can only delete your own uploaded notes.", "warning");
         }
         if (!window.confirm("Are you sure you want to delete this material?")) return;
         try {
-            // Document delete route might need to be adjusted if not defined, assuming it is /api/materials/:id or similar.
-            // Wait, StudySync standard says delete route is /api/materials/:id or /api/documents/:id? 
-            // In original file it was /api/materials/${id}. Let's assume it works.
             await api.delete(`/api/materials/${id}`);
             setMaterials(materials.filter(m => m._id !== id));
-            showMsg("File deleted.");
-        } catch (e) { console.error(e); showMsg("Delete failed"); }
+            showNotification("File deleted.", "success");
+        } catch (e) { console.error(e); showNotification("Delete failed", "error"); }
     };
 
     const filteredMaterials = materials.filter(m =>
@@ -360,13 +354,7 @@ const TeacherDashboard = () => {
                 </div>
 
                 <div className="p-10">
-                    {statusMsg && (
-                        <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }}
-                            className={`mb-6 p-4 rounded-2xl text-center text-xs font-black uppercase tracking-widest border ${statusMsg.includes('success') || statusMsg.includes('created') ? 'border-teal-500/20 text-teal-400' : 'border-blue-500/20 text-blue-400'}`}
-                            style={{ background: statusMsg.includes('success') || statusMsg.includes('created') ? 'rgba(13,148,136,0.08)' : 'rgba(59,130,246,0.08)' }}>
-                            {statusMsg}
-                        </motion.div>
-                    )}
+                    {/* Global Notifications Integrated */}
 
                     {/* PAGE 1: UPLOAD NOTES */}
                     {activeTab === 'upload' && (
@@ -463,7 +451,7 @@ const TeacherDashboard = () => {
                                                     setFiles(e.target.files);
                                                 } else {
                                                     if (e.target.files && e.target.files[0].type !== 'application/pdf') {
-                                                        setStatusMsg("Only PDF files are allowed.");
+                                                        showNotification("Only PDF files are allowed.", "error");
                                                         setFile(null);
                                                     } else {
                                                         setFile(e.target.files ? e.target.files[0] : null);
@@ -473,9 +461,22 @@ const TeacherDashboard = () => {
                                         </label>
                                     </div>
 
-                                    <button type="submit" disabled={!uploadSubject} className={`btn-primary w-full !py-4 shadow-2xl text-sm uppercase tracking-[0.2em] group transition-all ${!uploadSubject ? 'opacity-50 grayscale cursor-not-allowed' : ''}`}>
-                                        <Upload size={18} className="mr-2" />
-                                        Upload Document
+                                    <button 
+                                        type="submit" 
+                                        disabled={!uploadSubject || isUploading} 
+                                        className={`btn-primary w-full !py-4 shadow-2xl text-sm uppercase tracking-[0.2em] group transition-all ${(!uploadSubject || isUploading) ? 'opacity-50 grayscale cursor-not-allowed' : ''}`}
+                                    >
+                                        {isUploading ? (
+                                            <div className="flex items-center gap-3">
+                                                <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                                                <span>Processing Files...</span>
+                                            </div>
+                                        ) : (
+                                            <>
+                                                <Upload size={18} className="mr-2" />
+                                                <span>{isBulk ? `Bulk Upload ${files?.length || 0} Files` : 'Upload Document'}</span>
+                                            </>
+                                        )}
                                     </button>
                                 </form>
                         </div>

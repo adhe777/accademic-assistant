@@ -12,6 +12,10 @@ const crypto = require('crypto');
 const Bookmark = require('../models/Bookmark');
 const AIHistory = require('../models/AIHistory');
 const ActivityLog = require('../models/ActivityLog');
+const SystemLog = require('../models/SystemLog');
+const Course = require('../models/Course');
+const ChatSession = require('../models/ChatSession');
+const Semester = require('../models/Semester');
 
 // Helper: fire-and-forget activity log
 async function logActivity(student, actionType, resourceId, subject) {
@@ -35,7 +39,14 @@ router.get('/subjects', auth, async (req, res) => {
     try {
         const { course_id, semester_id } = req.query;
         if (!course_id || !semester_id) return res.status(400).json({ detail: "course_id and semester_id required" });
-        const subjects = await Subject.find({ course_id, semester_id }).sort({ name: 1 });
+
+        // Explicitly cast to ObjectId to ensure query matches MongoDB format
+        const mongoose = require('mongoose');
+        const subjects = await Subject.find({ 
+            course_id: new mongoose.Types.ObjectId(course_id), 
+            semester_id: new mongoose.Types.ObjectId(semester_id) 
+        }).sort({ name: 1 });
+
         // Log subject access for students
         if (req.user.role === 'Student') {
             const user = await User.findOne({ email: req.user.sub });
@@ -63,6 +74,23 @@ router.post('/subjects', auth, async (req, res) => {
 
         subject = new Subject({ name, course_id, semester_id, created_by: req.user.sub });
         await subject.save();
+
+        // System Log
+        const user = await User.findOne({ email: req.user.sub });
+        const courseObj = await Course.findById(course_id);
+        const courseName = courseObj ? courseObj.course_name : course_id;
+        if (user) {
+            await new SystemLog({
+                user_id: user._id,
+                user_email: user.email,
+                user_name: user.full_name || user.username,
+                user_role: user.role,
+                action: 'Folder Created',
+                details: `Created folder "${name}"`,
+                course: courseName
+            }).save();
+        }
+
         res.json(subject);
     } catch (err) {
         console.error("Error creating subject:", err);
@@ -70,22 +98,70 @@ router.post('/subjects', auth, async (req, res) => {
     }
 });
 
-// Delete subject (Teacher or HOD, if they created it)
+// Delete subject (Teacher owner, HOD of department, or Admin)
 router.delete('/subjects/:id', auth, async (req, res) => {
-    if (!['Teacher', 'HOD'].includes(req.user.role)) return res.status(403).json({ detail: "Teacher or HOD access required" });
     try {
         const subject = await Subject.findById(req.params.id);
         if (!subject) return res.status(404).json({ detail: "Subject not found" });
-        if (subject.created_by !== req.user.sub) return res.status(403).json({ detail: "Unauthorized to delete this folder" });
 
-        // Check if notes are inside
-        const notesExist = await Document.findOne({ subject: subject.name, department: req.query.course_name }); 
-        if (notesExist) {
-            return res.status(400).json({ detail: "Cannot delete folder: Files exist inside this subject." });
+        const user = await User.findById(req.user.sub);
+        if (!user) return res.status(404).json({ detail: "User not found" });
+
+        let authorized = false;
+        
+        // 1. Admin is always authorized
+        if (user.role === 'Admin') authorized = true;
+        
+        // 2. Teacher is authorized if they created it
+        if (user.role === 'Teacher' && subject.created_by === req.user.sub) authorized = true;
+        
+        // 3. HOD is authorized if they are in the same department
+        // Note: Subject has course_id. User (HOD) has courses array.
+        if (user.role === 'HOD') {
+            const course = await Course.findById(subject.course_id);
+            if (course && user.courses.includes(course.course_name)) {
+                authorized = true;
+            }
+        }
+
+        if (!authorized) return res.status(403).json({ detail: "Unauthorized to delete this folder" });
+
+        // Cleanup: Delete all documents and physical files inside this subject
+        const course = await Course.findById(subject.course_id);
+        if (course) {
+            const documents = await Document.find({ 
+                subject: subject.name, 
+                department: course.course_name 
+            });
+
+            for (const doc of documents) {
+                if (doc.file_path) {
+                    const fullPath = path.resolve(doc.file_path);
+                    if (fs.existsSync(fullPath)) {
+                        fs.unlinkSync(fullPath);
+                    }
+                }
+                await Document.findByIdAndDelete(doc._id);
+            }
+            console.log(`Cleaned up ${documents.length} documents for subject ${subject.name}`);
+        }
+
+        // System Log
+        if (user) {
+            const courseName = course ? course.course_name : subject.course_id;
+            await new SystemLog({
+                user_id: user._id,
+                user_email: user.email,
+                user_name: user.full_name || user.username,
+                user_role: user.role,
+                action: 'Folder Deleted',
+                details: `Deleted folder "${subject.name}" and all its contents`,
+                course: courseName
+            }).save();
         }
 
         await Subject.findByIdAndDelete(req.params.id);
-        res.json({ message: "Subject folder deleted" });
+        res.json({ message: "Subject folder and all contents deleted successfully" });
     } catch (err) {
         console.error("Delete subject error:", err);
         res.status(500).json({ detail: "Server Error: " + err.message });
@@ -104,7 +180,10 @@ const storage = multer.diskStorage({
         cb(null, `${Date.now()}-${file.originalname}`);
     }
 });
-const upload = multer({ storage });
+const upload = multer({ 
+    storage,
+    limits: { fileSize: 25 * 1024 * 1024 } // 25MB limit
+});
 
 // Helper for saving document with versioning
 async function saveDocWithVersioning(file, metadata, user_email) {
@@ -170,6 +249,21 @@ router.post('/upload', auth, upload.single('file'), async (req, res) => {
         }
 
         const doc = await saveDocWithVersioning(req.file, req.body, req.user.sub);
+        
+        // System Log
+        const user = await User.findOne({ email: req.user.sub });
+        if (user) {
+            await new SystemLog({
+                user_id: user._id,
+                user_email: user.email,
+                user_name: user.full_name || user.username,
+                user_role: user.role,
+                action: 'File Uploaded',
+                details: `Uploaded file "${req.file.originalname}" to ${subject}`,
+                course: department // department holds course name
+            }).save();
+        }
+
         res.json({ message: "File uploaded successfully", document_id: doc._id, version: doc.version });
     } catch (err) {
         console.error("Upload error:", err.message);
@@ -180,6 +274,8 @@ router.post('/upload', auth, upload.single('file'), async (req, res) => {
 
 // Bulk Upload Route
 router.post('/bulk-upload', auth, upload.array('files', 20), async (req, res) => {
+    // Extend timeout for heavy OCR processing
+    req.setTimeout(0); 
     try {
         if (!req.files || req.files.length === 0) return res.status(400).json({ detail: "No files uploaded" });
         const { department, semester, subject, context_type } = req.body;
@@ -189,10 +285,18 @@ router.post('/bulk-upload', auth, upload.array('files', 20), async (req, res) =>
             return res.status(400).json({ detail: "Course, Semester, and Subject are required." });
         }
 
-        const results = [];
+        const metadata = { 
+            department, 
+            semester, 
+            subject, 
+            context_type,
+            title: '' // Use filename as default title for bulk files
+        };
+
         for (const file of req.files) {
             try {
-                const doc = await saveDocWithVersioning(file, { department, semester, subject, context_type }, req.user.sub);
+                // Pass a clean metadata object for each file
+                const doc = await saveDocWithVersioning(file, metadata, req.user.sub);
                 results.push({ filename: file.originalname, id: doc._id, version: doc.version });
             } catch (err) {
                 console.error(`Failed to process ${file.originalname}:`, err.message);
@@ -227,8 +331,22 @@ router.delete('/materials/:id', auth, async (req, res) => {
         }
 
         if (fs.existsSync(doc.path)) fs.unlinkSync(doc.path);
+        // System Log
+        const user = await User.findOne({ email: req.user.sub });
+        if (user) {
+            await new SystemLog({
+                user_id: user._id,
+                user_email: user.email,
+                user_name: user.full_name || user.username,
+                user_role: user.role,
+                action: 'File Deleted',
+                details: `Deleted file "${doc.filename}" from ${doc.subject}`,
+                course: doc.department
+            }).save();
+        }
+
         await Document.findByIdAndDelete(req.params.id);
-        res.json({ message: "File deleted successfully" });
+        res.json({ message: "Document deleted successfully" });
     } catch (err) {
         console.error("Delete file error:", err);
         res.status(500).json({ detail: "Server Error: " + err.message });
@@ -271,8 +389,12 @@ router.post('/query', auth, async (req, res) => {
                 return res.status(403).json({ detail: "Not authorized for this course context" });
             }
         } else if (mode === "Personal" || mode === "PERSONAL STUDY MODE") {
-            filterQuery.context_type = "Personal";
-            filterQuery.uploaded_by = user_email;
+            // Personal Study Mode: bypass MongoDB — proxy directly to Python RAG
+            const aiResponse = await axios.post(`${process.env.AI_SERVICE_URL}/personal-query`, {
+                query,
+                user_email
+            });
+            return res.json({ response: aiResponse.data.response, sources: [] });
         }
 
         const docs = await Document.find(filterQuery).limit(10);
@@ -404,18 +526,34 @@ router.get('/documents/versions/:group_id', auth, async (req, res) => {
     }
 });
 
-// Download Route
+// Download/Preview Route
 router.get('/download/:doc_id', auth, async (req, res) => {
     try {
         const doc = await Document.findById(req.params.doc_id);
         if (!doc) return res.status(404).json({ detail: "Document not found" });
-        // Log download for students
+
+        // Log access for students
         if (req.user.role === 'Student') {
             const user = await User.findOne({ email: req.user.sub });
-            if (user) logActivity(user, 'download_note', doc._id.toString(), doc.subject);
+            if (user) {
+                const action = req.query.preview === 'true' ? 'view_note' : 'download_note';
+                logActivity(user, action, doc._id.toString(), doc.subject);
+            }
         }
-        res.download(doc.path, doc.filename);
+
+        const fullPath = path.resolve(doc.path);
+        
+        if (req.query.preview === 'true') {
+            // Serve file inline for preview
+            res.setHeader('Content-Disposition', `inline; filename="${doc.filename}"`);
+            res.setHeader('Content-Type', 'application/pdf');
+            return res.sendFile(fullPath);
+        }
+
+        // Standard download
+        res.download(fullPath, doc.filename);
     } catch (err) {
+        console.error("Download error:", err);
         res.status(500).send("Server Error");
     }
 });
@@ -695,6 +833,213 @@ router.get('/progress/class', auth, async (req, res) => {
         res.json({ course, semester, students: results.sort((a, b) => b.total - a.total) });
     } catch (err) {
         res.status(500).json({ detail: 'Server Error' });
+    }
+});
+
+// ─── CHAT SESSION MANAGEMENT ────────────────────────────────────────────────
+
+// GET /api/ai/sessions — List 3 most recent sessions for student/mode
+router.get('/ai/sessions', auth, async (req, res) => {
+    try {
+        const { mode } = req.query;
+        if (!mode) return res.status(400).json({ detail: "Mode (syllabus/personal) is required." });
+        
+        const user = await User.findOne({ email: req.user.sub });
+        if (!user) return res.status(404).json({ detail: "User not found" });
+
+        const sessions = await ChatSession.find({ student_id: user._id, mode })
+            .sort({ updatedAt: -1 })
+            .limit(3);
+        
+        res.json(sessions);
+    } catch (err) {
+        res.status(500).json({ detail: "Server Error: " + err.message });
+    }
+});
+
+// POST /api/ai/sessions — Create new session (auto-deletes 4th oldest)
+router.post('/ai/sessions', auth, async (req, res) => {
+    try {
+        const { mode, metadata } = req.body;
+        if (!mode) return res.status(400).json({ detail: "Mode is required." });
+
+        const user = await User.findOne({ email: req.user.sub });
+        if (!user) return res.status(404).json({ detail: "User not found" });
+
+        // Auto-cleanup: Enforce 3-session limit per student/mode
+        const existingSessions = await ChatSession.find({ student_id: user._id, mode }).sort({ updatedAt: -1 });
+        if (existingSessions.length >= 3) {
+            // Delete all sessions from the 3rd index onwards (inclusive) to ensure we keep only most recent 2 before adding 1
+            const toDelete = existingSessions.slice(2); 
+            for (const s of toDelete) {
+                await ChatSession.findByIdAndDelete(s._id);
+            }
+        }
+
+        const newSession = new ChatSession({
+            student_id: user._id,
+            mode,
+            metadata: metadata || {},
+            title: metadata?.subject ? `Chat: ${metadata.subject}` : 'New Study Session',
+            messages: []
+        });
+
+        await newSession.save();
+        res.json(newSession);
+    } catch (err) {
+        res.status(500).json({ detail: "Server Error: " + err.message });
+    }
+});
+
+// DELETE /api/ai/sessions/:id — Delete specific session
+router.delete('/ai/sessions/:id', auth, async (req, res) => {
+    try {
+        const user = await User.findOne({ email: req.user.sub });
+        const session = await ChatSession.findOneAndDelete({ _id: req.params.id, student_id: user._id });
+        if (!session) return res.status(404).json({ detail: "Session not found." });
+        res.json({ message: "Chat session deleted." });
+    } catch (err) {
+        res.status(500).json({ detail: "Server Error" });
+    }
+});
+
+// POST /api/ai/sessions/:id/query — Session-based AI query (REPLACES OLD /query FLOW)
+router.post('/ai/sessions/:id/query', auth, async (req, res) => {
+    try {
+        const { query } = req.body;
+        if (!query) return res.status(400).json({ detail: "Query is required." });
+
+        const user = await User.findOne({ email: req.user.sub });
+        const session = await ChatSession.findOne({ _id: req.params.id, student_id: user._id });
+        if (!session) return res.status(404).json({ detail: "Session not found." });
+
+        let context_text = "";
+        let sources = [];
+
+        if (session.mode === 'syllabus') {
+            const { department, semester, subject } = session.metadata;
+            if (!department || !semester || !subject) {
+                return res.status(400).json({ detail: "Syllabus session is missing metadata (Course/Sem/Subject)." });
+            }
+
+            // Retrieve notes ONLY for the selected subject context
+            const docs = await Document.find({
+                context_type: { $ne: "Personal" },
+                department: department,
+                semester: semester,
+                subject: subject
+            }).limit(8);
+
+            docs.forEach(doc => {
+                context_text += `\n--- Source: ${doc.title || doc.filename} ---\n${doc.extracted_text ? doc.extracted_text.substring(0, 2000) : ''}...\n`;
+                sources.push(doc.title || doc.filename);
+            });
+
+            if (!context_text) {
+                return res.json({ 
+                    response: "This information is not available in the selected subject notes.",
+                    sources: []
+                });
+            }
+        } else {
+            // Personal Mode — Proxy to Python RAG
+        }
+
+        // Format chat history for Python service: ["User: ...", "AI: ..."]
+        const formattedHistory = session.messages.map(m => 
+            `${m.role === 'user' ? 'User' : 'AI'}: ${m.content}`
+        );
+
+        // 1. Send to AI (Python Microservice)
+        let aiResponse;
+        if (session.mode === 'personal') {
+            aiResponse = await axios.post(`${process.env.AI_SERVICE_URL}/personal-query`, {
+                query,
+                user_email: user.email,
+                chat_history: formattedHistory
+            });
+        } else {
+            aiResponse = await axios.post(`${process.env.AI_SERVICE_URL}/generate-answer`, {
+                query,
+                context: context_text,
+                user_dept: session.metadata.department,
+                user_sem: session.metadata.semester,
+                chat_history: formattedHistory // Syllabus mode can also benefit from history if updated later
+            });
+        }
+
+        const aiMsg = aiResponse.data.response;
+        const aiSources = sources;
+
+        // 2. Update Session History
+        session.messages.push({ role: 'user', content: query });
+        session.messages.push({ role: 'ai', content: aiMsg, sources: aiSources });
+        session.title = query.substring(0, 30) + '...'; // Auto-update title from first query
+        await session.save();
+
+        res.json({ response: aiMsg, sources: aiSources });
+    } catch (err) {
+        console.error("Session Query Error:", err.message);
+        res.status(500).json({ detail: "Server Error: " + err.message });
+    }
+});
+
+// ─── PERSONAL STUDY MODE UPLOAD ──────────────────────────────────────────────
+const personalUploadStorage = multer.memoryStorage();
+const personalUpload = multer({
+    storage: personalUploadStorage,
+    limits: { fileSize: 20 * 1024 * 1024 }, // 20 MB limit
+    fileFilter: (req, file, cb) => {
+        if (file.mimetype === 'application/pdf') cb(null, true);
+        else cb(new Error('Only PDF files are supported.'));
+    }
+});
+
+router.post('/personal-upload', auth, personalUpload.single('file'), async (req, res) => {
+    try {
+        if (!req.file) return res.status(400).json({ detail: 'No file uploaded.' });
+
+        console.log(`[AI-PROXY] Uploading ${req.file.originalname} (${req.file.size} bytes) for ${req.user.sub}`);
+
+        const FormData = require('form-data');
+        const formData = new FormData();
+        
+        // Ensure the buffer is sent as a correctly named file field
+        formData.append('file', req.file.buffer, {
+            filename: req.file.originalname,
+            contentType: req.file.mimetype || 'application/pdf',
+        });
+        formData.append('user_email', req.user.sub);
+
+        const response = await axios.post(`${process.env.AI_SERVICE_URL}/personal-upload`, formData, {
+            headers: {
+                ...formData.getHeaders(),
+            },
+            maxContentLength: Infinity,
+            maxBodyLength: Infinity,
+            timeout: 90000 // Increased to 90s for large PDF chunking
+        });
+
+        console.log(`[AI-PROXY] Upload success: ${response.data.chunk_count} chunks created.`);
+        res.json(response.data);
+    } catch (err) {
+        console.error('[AI-PROXY] Upload failed:', err.message);
+        if (err.code === 'ECONNABORTED') {
+            return res.status(504).json({ detail: "AI Service timed out. The file might be too large or the server is busy." });
+        }
+        const detail = err.response?.data?.detail || err.message || 'Error processing PDF context.';
+        res.status(err.response?.status || 500).json({ detail });
+    }
+});
+
+router.post('/personal-clear', auth, async (req, res) => {
+    try {
+        await axios.post(`${process.env.AI_SERVICE_URL}/personal-clear`, {
+            user_email: req.user.sub
+        });
+        res.json({ message: 'Personal study context cleared.' });
+    } catch (err) {
+        res.status(500).json({ detail: 'Failed to clear session.' });
     }
 });
 

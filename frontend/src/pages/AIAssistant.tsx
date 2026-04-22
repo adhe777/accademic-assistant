@@ -1,135 +1,296 @@
 import { useState, useEffect, useRef } from 'react';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
+import { useNavigate } from 'react-router-dom';
 import DashboardLayout from '../components/DashboardLayout';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
     Send, Bot, User, BookOpen, Brain, FileText, ChevronDown,
-    Sparkles, Loader2, X, Upload, Trash2,
-    BarChart2
+    Sparkles, Loader2, X, Upload, Trash2, 
+    CheckCircle2, AlertCircle, FileX, Plus, MessageSquare
 } from 'lucide-react';
+import { useNotification } from '../context/NotificationContext';
 
 const MODES = [
-    { key: 'SYLLABUS MODE', label: 'Syllabus Mode', icon: <BookOpen size={16} />, color: '#7c3aed', desc: 'Answers strictly from uploaded course materials' },
-    { key: 'PERSONAL STUDY MODE', label: 'Personal Mode', icon: <Brain size={16} />, color: '#0d9488', desc: 'Free-form chat — upload your own notes' },
+    { key: 'syllabus', label: 'Syllabus Mode', icon: <BookOpen size={16} />, color: '#7c3aed', desc: 'Answers strictly from selected subject notes' },
+    { key: 'personal', label: 'Personal Mode', icon: <Brain size={16} />, color: '#0d9488', desc: 'Upload your own PDF — AI answers ONLY from your document' },
 ];
 
-const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8].map(n => `Sem ${n}`);
+interface Message { 
+    role: 'user' | 'ai'; 
+    content: string; 
+    sources?: string[]; 
+    timestamp: Date; 
+}
 
-interface Message { role: 'user' | 'ai'; content: string; sources?: string[]; timestamp: Date; }
+interface ChatSession {
+    _id: string;
+    title: string;
+    mode: 'syllabus' | 'personal';
+    metadata: any;
+    messages: Message[];
+    updatedAt: string;
+}
 
 const AIAssistant = () => {
-    const { } = useAuth();
+    const { role } = useAuth();
+    const navigate = useNavigate();
+    const { showNotification } = useNotification();
+    const [userInfo, setUserInfo] = useState<any>(null);
     const [activeMode, setActiveMode] = useState(MODES[0]);
-    const [messages, setMessages] = useState<Message[]>([]);
+    
+    useEffect(() => {
+        if (role && role !== 'Student') {
+            navigate(role === 'Admin' ? '/admin' : '/teacher-dashboard');
+        }
+    }, [role, navigate]);
+    const [sessions, setSessions] = useState<ChatSession[]>([]);
+    const [activeSession, setActiveSession] = useState<ChatSession | null>(null);
+    const [sessionsLoading, setSessionsLoading] = useState(true);
+
+    // Syllabus Mode Filters
+    const [semesters, setSemesters] = useState<any[]>([]);
+    const [subjects, setSubjects] = useState<any[]>([]);
+    const [selectedSem, setSelectedSem] = useState<any>(null);
+    const [selectedSub, setSelectedSub] = useState<any>(null);
+
+    // Personal Mode state
+    const [personalFile, setPersonalFile] = useState<File | null>(null);
+    const [uploadStatus, setUploadStatus] = useState<'idle' | 'uploading' | 'ready' | 'error'>('idle');
+    const [uploadMessage, setUploadMessage] = useState('');
+
+    // Chat state
     const [query, setQuery] = useState('');
     const [loading, setLoading] = useState(false);
-    const [selectedSem, setSelectedSem] = useState('');
-    const [userInfo, setUserInfo] = useState<any>(null);
-    const [personalFile, setPersonalFile] = useState<File | null>(null);
-
-    // Notes Generator state
-    const [notesLoading, setNotesLoading] = useState(false);
-    const [notesData, setNotesData] = useState<any>(null);
-    const [notesError, setNotesError] = useState('');
-
-    // Topic Breakdown state
-    const [topicLoading, setTopicLoading] = useState(false);
-    const [topicData, setTopicData] = useState<any>(null);
-    const [topicSubject, setTopicSubject] = useState('');
-    const [showTopicModal, setShowTopicModal] = useState(false);
-    const [showNotesModal, setShowNotesModal] = useState(false);
-
+    
     const bottomRef = useRef<HTMLDivElement>(null);
+    const fileInputRef = useRef<HTMLInputElement>(null);
+
+    // ── Data Fetching ────────────────────────────────────────────────────────
 
     useEffect(() => {
         api.get('/auth/me').then(r => {
             setUserInfo(r.data);
-            setSelectedSem(r.data.semester || 'Sem 1');
+            fetchSemesters(r.data.department);
         }).catch(() => {});
     }, []);
 
     useEffect(() => {
+        fetchSessions();
+        // Reset local query state when changing sessions/modes
+        setQuery('');
+    }, [activeMode]);
+
+    useEffect(() => {
         bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }, [messages]);
+    }, [activeSession?.messages, loading]);
+
+    const fetchSessions = async () => {
+        setSessionsLoading(true);
+        try {
+            const res = await api.get(`/api/ai/sessions?mode=${activeMode.key}`);
+            setSessions(res.data);
+            if (res.data.length > 0) {
+                setActiveSession(res.data[0]);
+            } else {
+                setActiveSession(null);
+            }
+        } catch (err) {
+            console.error("Failed to fetch sessions");
+        } finally {
+            setSessionsLoading(false);
+        }
+    };
+
+    const fetchSemesters = async (courseName: string) => {
+        if (!courseName) {
+            console.warn("AI Assistant: No department found for user.");
+            return;
+        }
+        try {
+            console.log(`AI Assistant: Fetching semesters for department: "${courseName}"`);
+            const coursesRes = await api.get('/api/management/courses');
+            
+            // Case-insensitive find
+            const course = coursesRes.data.find((c: any) => 
+                c.course_name.toLowerCase().trim() === courseName.toLowerCase().trim()
+            );
+
+            if (course) {
+                console.log(`AI Assistant: Found course ID: ${course._id}. Fetching semesters...`);
+                const semsRes = await api.get(`/api/management/courses/${course._id}/semesters`);
+                setSemesters(semsRes.data);
+                console.log(`AI Assistant: Loaded ${semsRes.data.length} semesters.`);
+            } else {
+                console.warn(`AI Assistant: No matching course found for department "${courseName}" in DB.`);
+                console.log("AI Assistant: Available courses:", coursesRes.data.map((c: any) => c.course_name));
+            }
+        } catch (err) {
+            console.error("AI Assistant: Failed to fetch semesters", err);
+        }
+    };
+
+    const fetchSubjects = async (semesterId: string) => {
+        if (!semesterId || semesterId === 'undefined') return;
+        try {
+            const semObj = semesters.find(s => s._id === semesterId);
+            const courseId = semObj?.course_id || userInfo?.course_id; // Try fallback to userInfo if available
+            
+            if (!courseId) {
+                console.warn("AI Assistant: Missing courseId for semester", semesterId);
+                // Last ditch attempt: if we only have one course in state, use it
+                return;
+            }
+
+            console.log(`AI Assistant: Fetching subjects for Course:${courseId}, Sem:${semesterId}`);
+            const res = await api.get(`/api/subjects?course_id=${courseId}&semester_id=${semesterId}`);
+            setSubjects(res.data);
+            console.log(`AI Assistant: Loaded ${res.data.length} subjects.`);
+        } catch (err) {
+            console.error("AI Assistant: Failed to fetch subjects", err);
+            setSubjects([]); // Clear on error to prevent stale data
+        }
+    };
+
+    // ── Session Management ───────────────────────────────────────────────────
+
+    const handleCreateSession = async () => {
+        if (activeMode.key === 'syllabus' && (!selectedSem || !selectedSub)) {
+            showNotification("Please select a Semester and Subject first.", "warning");
+            return;
+        }
+
+        const metadata: any = {};
+        if (activeMode.key === 'syllabus') {
+            metadata.department = userInfo?.department;
+            metadata.semester = semesters.find(s => s._id === selectedSem)?.semester_name;
+            metadata.subject = subjects.find(s => s._id === selectedSub)?.name;
+        }
+
+        try {
+            const res = await api.post('/api/ai/sessions', {
+                mode: activeMode.key,
+                metadata
+            });
+            setSessions(prev => [res.data, ...prev].slice(0, 3));
+            setActiveSession(res.data);
+        } catch (err) {}
+    };
+
+    const handleDeleteSession = async (id: string, e: React.MouseEvent) => {
+        e.stopPropagation();
+        try {
+            await api.delete(`/api/ai/sessions/${id}`);
+            const newSessions = sessions.filter(s => s._id !== id);
+            setSessions(newSessions);
+            if (activeSession?._id === id) {
+                setActiveSession(newSessions[0] || null);
+            }
+        } catch (err) {}
+    };
+
+    // ── File Upload (Personal) ───────────────────────────────────────────────
+
+    const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        if (!file.name.toLowerCase().endsWith('.pdf')) {
+            setUploadStatus('error');
+            setUploadMessage('Only PDF files are supported.');
+            showNotification("Only PDF files are supported.", "error");
+            return;
+        }
+
+        setPersonalFile(file);
+        setUploadStatus('uploading');
+        setUploadMessage('Extracting knowledge...');
+
+        const formData = new FormData();
+        formData.append('file', file);
+
+        try {
+            const res = await api.post('/api/personal-upload', formData, {
+                headers: { 'Content-Type': 'multipart/form-data' }
+            });
+            setUploadStatus('ready');
+            setUploadMessage(`Document indexed: ${res.data.chunk_count} chunks.`);
+        } catch (err: any) {
+            setUploadStatus('error');
+            setUploadMessage(err.response?.data?.detail || 'Failed to process PDF.');
+            setPersonalFile(null);
+            showNotification(err.response?.data?.detail || 'Failed to process PDF.', "error");
+        }
+    };
+
+    // ── Chat ─────────────────────────────────────────────────────────────────
 
     const handleSend = async () => {
-        if (!query.trim() || loading) return;
+        if (!query.trim() || loading || !activeSession) return;
+
+        // Guard: personal mode requires a file indexed first
+        if (activeMode.key === 'personal' && uploadStatus !== 'ready') {
+            showNotification("Please upload a PDF first.", "warning");
+            return;
+        }
+
         const userMsg: Message = { role: 'user', content: query, timestamp: new Date() };
-        setMessages(prev => [...prev, userMsg]);
+        
+        // Optimistically update UI
+        const updatedSession = { ...activeSession, messages: [...activeSession.messages, userMsg] };
+        setActiveSession(updatedSession);
+        
         setQuery('');
         setLoading(true);
+        
         try {
-            const payload: any = {
-                mode: activeMode.key,
+            const res = await api.post(`/api/ai/sessions/${activeSession._id}/query`, {
                 query: userMsg.content,
-            };
-            if (activeMode.key === 'SYLLABUS MODE') {
-                payload.semester = selectedSem;
-                payload.department = userInfo?.department;
-            }
-            const res = await api.post('/api/query', payload);
+            });
+            
             const aiMsg: Message = {
                 role: 'ai',
                 content: res.data.response,
                 sources: res.data.sources,
                 timestamp: new Date(),
             };
-            setMessages(prev => [...prev, aiMsg]);
+            
+            setActiveSession(prev => prev ? { ...prev, messages: [...prev.messages, aiMsg], title: userMsg.content.substring(0, 30) + '...' } : null);
+            // Refresh sessions list to show new title/updatedAt
+            const semsRes = await api.get(`/api/ai/sessions?mode=${activeMode.key}`);
+            setSessions(semsRes.data);
+            
         } catch (err: any) {
-            setMessages(prev => [...prev, {
+            const errorMsg: Message = {
                 role: 'ai',
-                content: `⚠️ ${err.response?.data?.detail || 'Failed to get AI response. Please try again.'}`,
+                content: `⚠️ ${err.response?.data?.detail || 'Connection failed.'}`,
                 timestamp: new Date()
-            }]);
+            };
+            setActiveSession(prev => prev ? { ...prev, messages: [...prev.messages, errorMsg] } : null);
         } finally {
             setLoading(false);
         }
     };
 
-    const handleGenerateNotes = async () => {
-        setNotesLoading(true);
-        setNotesError('');
-        setNotesData(null);
-        setShowNotesModal(true);
-        try {
-            const res = await api.post('/api/generate-notes', {
-                course: userInfo?.department,
-                semester: selectedSem,
-            });
-            if (res.data.error) throw new Error(res.data.error);
-            setNotesData(res.data);
-        } catch (err: any) {
-            setNotesError(err.response?.data?.detail || err.message || 'Failed to generate notes.');
-        } finally {
-            setNotesLoading(false);
-        }
+    const UploadStatusBadge = () => {
+        if (uploadStatus === 'idle') return null;
+        const configs = {
+            uploading: { icon: <Loader2 size={12} className="animate-spin" />, color: '#fbbf24', bg: 'rgba(251,191,36,0.1)', text: 'Processing...' },
+            ready:     { icon: <CheckCircle2 size={12} />, color: '#34d399', bg: 'rgba(52,211,153,0.1)', text: `Indexed` },
+            error:     { icon: <AlertCircle size={12} />, color: '#f87171', bg: 'rgba(248,113,113,0.1)', text: 'Failed' },
+        };
+        const cfg = configs[uploadStatus];
+        return (
+            <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-[9px] font-black uppercase tracking-widest"
+                style={{ background: cfg.bg, color: cfg.color, border: `1px solid ${cfg.color}30` }}>
+                {cfg.icon} {cfg.text}
+            </div>
+        );
     };
-
-    const handleAnalyzeSubject = async () => {
-        if (!topicSubject.trim()) return;
-        setTopicLoading(true);
-        setTopicData(null);
-        setShowTopicModal(true);
-        try {
-            const res = await api.post('/api/analyze-subject', {
-                course: userInfo?.department,
-                semester: selectedSem,
-                subject: topicSubject,
-            });
-            setTopicData(res.data);
-        } catch (err: any) {
-            setTopicData({ error: err.response?.data?.detail || 'Failed to analyze subject.' });
-        } finally {
-            setTopicLoading(false);
-        }
-    };
-
-    const relevanceColor = (r: string) => r === 'High' ? '#f87171' : r === 'Medium' ? '#fbbf24' : '#34d399';
 
     return (
         <DashboardLayout>
-            <div className="flex flex-col h-[calc(100vh-5rem)] gap-0">
+            <div className="flex flex-col h-[calc(100vh-5rem)]">
                 {/* Header */}
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
                     <div>
@@ -145,14 +306,13 @@ const AIAssistant = () => {
                         </p>
                     </div>
 
-                    {/* Mode Toggle */}
-                    <div className="flex p-1 rounded-xl gap-1" style={{ background: 'rgba(124,58,237,0.06)', border: '1px solid rgba(124,58,237,0.15)' }}>
+                    <div className="flex p-1 rounded-xl gap-1 bg-[#1a1b26]/50 border border-white/10">
                         {MODES.map(m => (
-                            <button key={m.key} onClick={() => setActiveMode(m)}
-                                className="flex items-center gap-2 px-5 py-2.5 rounded-lg text-xs font-black uppercase tracking-widest transition-all duration-300"
-                                style={activeMode.key === m.key
-                                    ? { background: `linear-gradient(135deg, ${m.color}30, ${m.color}15)`, color: m.color, border: `1px solid ${m.color}40` }
-                                    : { color: 'var(--text-muted)' }}>
+                            <button key={m.key} onClick={() => setActiveMode(m as any)}
+                                className={`flex items-center gap-2 px-5 py-2.5 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all duration-300 ${activeMode.key === m.key ? 'text-white' : 'text-gray-500 hover:text-gray-300'}`}
+                                style={activeMode.key === m.key 
+                                    ? { background: `linear-gradient(135deg, ${m.color}, ${m.color}cc)`, boxShadow: `0 4px 15px ${m.color}40` }
+                                    : {}}>
                                 {m.icon} {m.label}
                             </button>
                         ))}
@@ -160,309 +320,148 @@ const AIAssistant = () => {
                 </div>
 
                 <div className="flex gap-6 flex-1 min-h-0">
-                    {/* Sidebar Controls */}
-                    <div className="w-64 shrink-0 flex flex-col gap-4">
-                        {activeMode.key === 'SYLLABUS MODE' && (
-                            <div className="card-v2 !p-5 space-y-3">
-                                <p className="text-[10px] font-black uppercase tracking-widest" style={{ color: 'var(--text-muted)' }}>Semester</p>
-                                <div className="relative">
-                                    <select value={selectedSem} onChange={e => setSelectedSem(e.target.value)}
-                                        className="w-full rounded-xl px-4 py-3 text-sm font-bold outline-none appearance-none cursor-pointer"
-                                        style={{ background: 'var(--bg-card-2)', border: '1px solid rgba(124,58,237,0.2)', color: 'var(--text-primary)' }}>
-                                        {SEMESTERS.map(s => <option key={s} value={s} className="bg-[#0a0b10]">{s}</option>)}
-                                    </select>
-                                    <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" size={14} style={{ color: 'var(--text-muted)' }} />
+                    {/* Sidebar: Chat Management */}
+                    <div className="w-72 shrink-0 flex flex-col gap-4">
+                        <button onClick={handleCreateSession}
+                            className="w-full flex items-center justify-center gap-2 py-4 rounded-xl text-xs font-black uppercase tracking-widest transition-all"
+                            style={{ background: 'linear-gradient(135deg,#7c3aed,#a855f7)', color: 'white', boxShadow: '0 4px 15px rgba(124,58,237,0.3)' }}>
+                            <Plus size={16} /> New Study Chat
+                        </button>
+
+                        <div className="card-v2 !p-4 flex-1 flex flex-col min-h-0 bg-[#0c0d12]/50">
+                            <h3 className="text-[10px] font-black uppercase tracking-widest mb-4" style={{ color: 'var(--text-muted)' }}>Recent Chats ({sessions.length}/3)</h3>
+                            <div className="flex-1 overflow-y-auto space-y-2 pr-1 custom-scrollbar">
+                                {sessionsLoading ? (
+                                    <div className="flex items-center justify-center py-10"><Loader2 size={20} className="animate-spin text-purple-500" /></div>
+                                ) : sessions.length === 0 ? (
+                                    <p className="text-[10px] font-bold text-center py-10" style={{ color: 'var(--text-muted)' }}>No sessions yet</p>
+                                ) : (
+                                    sessions.map(s => (
+                                        <button key={s._id} onClick={() => setActiveSession(s)}
+                                            className={`w-full group text-left p-3 rounded-xl border transition-all flex items-center justify-between ${activeSession?._id === s._id ? 'bg-purple-500/10 border-purple-500/30' : 'border-white/5 bg-white/5 hover:bg-white/10'}`}>
+                                            <div className="flex items-center gap-3 min-w-0">
+                                                <MessageSquare size={14} className={activeSession?._id === s._id ? 'text-purple-400' : 'text-gray-500'} />
+                                                <div className="min-w-0">
+                                                    <p className={`text-xs font-bold truncate ${activeSession?._id === s._id ? 'text-white' : 'text-gray-400'}`}>{s.title}</p>
+                                                    <p className="text-[9px] font-medium opacity-50 mt-0.5" style={{ color: 'var(--text-muted)' }}>{new Date(s.updatedAt).toLocaleDateString()}</p>
+                                                </div>
+                                            </div>
+                                            <X size={14} className="opacity-0 group-hover:opacity-40 hover:!opacity-100 transition-opacity" onClick={(e) => handleDeleteSession(s._id, e)} />
+                                        </button>
+                                    ))
+                                )}
+                            </div>
+                        </div>
+
+                        {/* Mode Context Config */}
+                        <div className="card-v2 !p-4 space-y-4 bg-[#0c0d12]/50">
+                            {activeMode.key === 'syllabus' ? (
+                                <div className="space-y-4">
+                                     <div>
+                                        <p className="text-[10px] font-black uppercase tracking-widest mb-2" style={{ color: 'var(--text-muted)' }}>Semester</p>
+                                        <select value={selectedSem || ''} onChange={e => { 
+                                            setSelectedSem(e.target.value); 
+                                            if (e.target.value) fetchSubjects(e.target.value);
+                                            else setSubjects([]);
+                                        }}
+                                            className="w-full rounded-lg px-3 py-2 text-xs font-bold bg-white/5 border border-white/10 outline-none text-white appearance-none cursor-pointer">
+                                            <option value="">Select Sem</option>
+                                            {semesters.map(s => <option key={s._id} value={s._id} className="bg-[#0a0b10]">{s.semester_name}</option>)}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <p className="text-[10px] font-black uppercase tracking-widest mb-2" style={{ color: 'var(--text-muted)' }}>Subject</p>
+                                        <select value={selectedSub || ''} onChange={e => setSelectedSub(e.target.value)}
+                                            className="w-full rounded-lg px-3 py-2 text-xs font-bold bg-white/5 border border-white/10 outline-none text-white appearance-none cursor-pointer"
+                                            disabled={!selectedSem}>
+                                            <option value="">Select Subject</option>
+                                            {subjects.map(s => <option key={s._id} value={s._id} className="bg-[#0a0b10]">{s.name}</option>)}
+                                        </select>
+                                    </div>
                                 </div>
-                                <p className="text-[10px] font-black tracking-widest" style={{ color: 'var(--text-muted)' }}>
-                                    Course: <span className="text-white">{userInfo?.department || 'N/A'}</span>
-                                </p>
-                            </div>
-                        )}
-
-                        {activeMode.key === 'PERSONAL STUDY MODE' && (
-                            <div className="card-v2 !p-5 space-y-3">
-                                <p className="text-[10px] font-black uppercase tracking-widest" style={{ color: 'var(--text-muted)' }}>Upload Notes</p>
-                                <label className="flex flex-col items-center justify-center w-full h-24 border-2 border-dashed rounded-xl cursor-pointer transition-all"
-                                    style={{ borderColor: 'rgba(13,148,136,0.3)', background: 'rgba(13,148,136,0.04)' }}>
-                                    <Upload size={20} style={{ color: personalFile ? '#34d399' : 'rgba(13,148,136,0.4)' }} />
-                                    <p className="text-[10px] font-bold mt-2" style={{ color: 'var(--text-muted)' }}>
-                                        {personalFile ? personalFile.name : 'PDF / DOCX'}
-                                    </p>
-                                    <input type="file" accept=".pdf,.doc,.docx,.txt" className="hidden" onChange={e => setPersonalFile(e.target.files?.[0] || null)} />
-                                </label>
-                            </div>
-                        )}
-
-                        {/* AI Tools — Syllabus mode only */}
-                        {activeMode.key === 'SYLLABUS MODE' && (
-                            <div className="card-v2 !p-5 space-y-3">
-                                <p className="text-[10px] font-black uppercase tracking-widest" style={{ color: 'var(--text-muted)' }}>AI Tools</p>
-                                <button onClick={handleGenerateNotes}
-                                    className="w-full flex items-center gap-3 p-3 rounded-xl text-xs font-black transition-all"
-                                    style={{ background: 'rgba(124,58,237,0.1)', border: '1px solid rgba(124,58,237,0.2)', color: '#a78bfa' }}
-                                    onMouseEnter={e => (e.currentTarget.style.background = 'rgba(124,58,237,0.2)')}
-                                    onMouseLeave={e => (e.currentTarget.style.background = 'rgba(124,58,237,0.1)')}>
-                                    <FileText size={16} /> Generate Notes
-                                </button>
-
-                                <div className="space-y-2">
-                                    <input value={topicSubject} onChange={e => setTopicSubject(e.target.value)}
-                                        placeholder="Enter subject name..."
-                                        className="w-full rounded-xl px-3 py-2.5 text-xs font-bold outline-none"
-                                        style={{ background: 'var(--bg-card-2)', border: '1px solid rgba(124,58,237,0.15)', color: 'var(--text-primary)' }} />
-                                    <button onClick={handleAnalyzeSubject} disabled={!topicSubject.trim()}
-                                        className="w-full flex items-center gap-3 p-3 rounded-xl text-xs font-black transition-all"
-                                        style={{ background: 'rgba(236,72,153,0.1)', border: '1px solid rgba(236,72,153,0.2)', color: '#f472b6', opacity: topicSubject.trim() ? 1 : 0.4 }}
-                                        onMouseEnter={e => topicSubject && (e.currentTarget.style.background = 'rgba(236,72,153,0.2)')}
-                                        onMouseLeave={e => topicSubject && (e.currentTarget.style.background = 'rgba(236,72,153,0.1)')}>
-                                        <BarChart2 size={16} /> Analyze Subject
-                                    </button>
+                            ) : (
+                                <div className="space-y-4">
+                                    <div className="flex items-center justify-between">
+                                        <p className="text-[10px] font-black uppercase tracking-widest" style={{ color: 'var(--text-muted)' }}>Study Document</p>
+                                        <UploadStatusBadge />
+                                    </div>
+                                    <label className="flex flex-col items-center justify-center w-full h-24 border-2 border-dashed border-white/10 rounded-xl cursor-pointer hover:bg-white/5 transition-all">
+                                        {uploadStatus === 'uploading' ? <Loader2 size={18} className="animate-spin text-purple-400" /> : <Upload size={18} className="text-gray-500 mb-1" />}
+                                        <p className="text-[10px] font-bold text-gray-500">{uploadStatus === 'ready' ? personalFile?.name : 'Upload PDF'}</p>
+                                        <input ref={fileInputRef} type="file" accept=".pdf" className="hidden" onChange={handleFileChange} />
+                                    </label>
                                 </div>
-                            </div>
-                        )}
-
-                        {/* Clear Chat */}
-                        {messages.length > 0 && (
-                            <button onClick={() => setMessages([])}
-                                className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black transition-all self-start"
-                                style={{ background: 'rgba(239,68,68,0.06)', border: '1px solid rgba(239,68,68,0.15)', color: '#f87171' }}>
-                                <Trash2 size={13} /> Clear Chat
-                            </button>
-                        )}
+                            )}
+                        </div>
                     </div>
 
                     {/* Chat Area */}
-                    <div className="flex-1 flex flex-col min-h-0 rounded-2xl overflow-hidden"
-                        style={{ background: 'var(--bg-card)', border: '1px solid rgba(124,58,237,0.15)' }}>
-                        {/* Messages */}
-                        <div className="flex-1 overflow-y-auto p-6 space-y-5">
-                            {messages.length === 0 && (
-                                <div className="flex flex-col items-center justify-center h-full text-center opacity-50">
-                                    <Bot size={48} style={{ color: '#7c3aed', marginBottom: '1rem' }} />
-                                    <p className="text-sm font-black text-white">Ask StudySync AI anything</p>
-                                    <p className="text-xs font-bold mt-1" style={{ color: 'var(--text-muted)' }}>
-                                        {activeMode.key === 'SYLLABUS MODE' ? 'Answers are based on your uploaded semester notes' : 'Free-form answers — no restrictions'}
-                                    </p>
-                                </div>
-                            )}
-                            {messages.map((m, i) => (
-                                <motion.div key={i} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
-                                    className={`flex gap-3 ${m.role === 'user' ? 'flex-row-reverse' : 'flex-row'}`}>
-                                    <div className="w-9 h-9 shrink-0 rounded-xl flex items-center justify-center"
-                                        style={m.role === 'user'
-                                            ? { background: 'linear-gradient(135deg,#7c3aed,#a855f7)' }
-                                            : { background: 'rgba(124,58,237,0.1)', border: '1px solid rgba(124,58,237,0.2)' }}>
-                                        {m.role === 'user' ? <User size={16} color="white" /> : <Bot size={16} style={{ color: '#a78bfa' }} />}
-                                    </div>
-                                    <div className="max-w-[75%] space-y-1">
-                                        <div className="px-5 py-4 rounded-2xl text-sm leading-relaxed font-medium"
-                                            style={m.role === 'user'
-                                                ? { background: 'linear-gradient(135deg,rgba(124,58,237,0.2),rgba(168,85,247,0.1))', color: 'var(--text-primary)', border: '1px solid rgba(124,58,237,0.2)' }
-                                                : { background: 'var(--bg-card-2)', color: 'var(--text-primary)', border: '1px solid rgba(255,255,255,0.05)' }}>
-                                            <pre className="whitespace-pre-wrap font-sans">{m.content}</pre>
+                    <div className="flex-1 flex flex-col min-h-0 bg-[#0c0d12]/30 rounded-2xl border border-white/5 overflow-hidden">
+                        {activeSession ? (
+                            <>
+                                <div className="flex-1 overflow-y-auto p-6 space-y-6 custom-scrollbar">
+                                    {activeSession.messages.length === 0 && (
+                                        <div className="h-full flex flex-col items-center justify-center opacity-30 text-center px-10">
+                                            <MessageSquare size={48} className="mb-4" />
+                                            <h4 className="text-xl font-black">Ready to study?</h4>
+                                            <p className="text-xs font-bold mt-2">Ask a question based on the {activeMode.key === 'syllabus' ? activeSession.metadata.subject : 'uploaded PDF'}.</p>
                                         </div>
-                                        {m.sources && m.sources.length > 0 && (
-                                            <div className="flex flex-wrap gap-1 px-2">
-                                                {m.sources.map((s, si) => (
-                                                    <span key={si} className="text-[9px] font-black px-2 py-0.5 rounded uppercase tracking-widest"
-                                                        style={{ background: 'rgba(13,148,136,0.1)', color: '#34d399', border: '1px solid rgba(13,148,136,0.2)' }}>
-                                                        📎 {s}
-                                                    </span>
-                                                ))}
+                                    )}
+                                    {activeSession.messages.map((m, i) => (
+                                        <motion.div key={i} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
+                                            className={`flex gap-4 ${m.role === 'user' ? 'flex-row-reverse' : 'flex-row'}`}>
+                                            <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" 
+                                                style={m.role === 'user' ? { background: '#7c3aed' } : { background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)' }}>
+                                                {m.role === 'user' ? <User size={14} color="white" /> : <Bot size={14} className="text-purple-400" />}
                                             </div>
-                                        )}
-                                    </div>
-                                </motion.div>
-                            ))}
-                            {loading && (
-                                <div className="flex gap-3">
-                                    <div className="w-9 h-9 rounded-xl flex items-center justify-center"
-                                        style={{ background: 'rgba(124,58,237,0.1)', border: '1px solid rgba(124,58,237,0.2)' }}>
-                                        <Bot size={16} style={{ color: '#a78bfa' }} />
-                                    </div>
-                                    <div className="px-5 py-4 rounded-2xl flex items-center gap-2"
-                                        style={{ background: 'var(--bg-card-2)', border: '1px solid rgba(255,255,255,0.05)' }}>
-                                        <Loader2 size={16} className="animate-spin" style={{ color: '#a78bfa' }} />
-                                        <span className="text-xs font-bold" style={{ color: 'var(--text-muted)' }}>Thinking...</span>
+                                            <div className={`max-w-[80%] space-y-2 ${m.role === 'user' ? 'text-right' : 'text-left'}`}>
+                                                <div className={`px-4 py-3 rounded-2xl text-sm font-medium leading-relaxed ${m.role === 'user' ? 'bg-purple-600/20 text-white border border-purple-600/30' : 'bg-white/5 text-gray-200 border border-white/5'}`}>
+                                                    <pre className="whitespace-pre-wrap font-sans">{m.content}</pre>
+                                                </div>
+                                                {m.sources && m.sources.length > 0 && (
+                                                    <div className="flex flex-wrap gap-2 pt-1">
+                                                        {m.sources.map((s, si) => (
+                                                            <span key={si} className="text-[9px] font-black px-2 py-0.5 rounded uppercase tracking-widest bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">📎 {s}</span>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </motion.div>
+                                    ))}
+                                    {loading && (
+                                        <div className="flex gap-4">
+                                            <div className="w-8 h-8 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center"><Bot size={14} className="text-purple-400" /></div>
+                                            <div className="px-5 py-3 rounded-2xl bg-white/5 flex items-center gap-3">
+                                                <Loader2 size={14} className="animate-spin text-purple-500" />
+                                                <span className="text-[10px] font-black uppercase tracking-widest text-gray-500">Studying material...</span>
+                                            </div>
+                                        </div>
+                                    )}
+                                    <div ref={bottomRef} />
+                                </div>
+
+                                <div className="p-4 bg-white/5 border-t border-white/5">
+                                    <div className="flex gap-3">
+                                        <input value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => e.key === 'Enter' && handleSend()}
+                                            placeholder={`Ask anything about ${activeMode.key === 'syllabus' ? activeSession.metadata.subject : 'this document'}...`}
+                                            className="flex-1 bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm outline-none focus:border-purple-500/40 transition-all text-white" />
+                                        <button onClick={handleSend} disabled={loading || !query.trim()}
+                                            className="w-12 h-12 rounded-xl flex items-center justify-center bg-purple-600 text-white shadow-lg shadow-purple-900/40 disabled:opacity-50 transition-all active:scale-95">
+                                            {loading ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
+                                        </button>
                                     </div>
                                 </div>
-                            )}
-                            <div ref={bottomRef} />
-                        </div>
-
-                        {/* Input */}
-                        <div className="p-4 border-t" style={{ borderColor: 'rgba(124,58,237,0.12)' }}>
-                            <div className="flex gap-3">
-                                <input
-                                    value={query}
-                                    onChange={e => setQuery(e.target.value)}
-                                    onKeyDown={e => e.key === 'Enter' && !e.shiftKey && handleSend()}
-                                    placeholder={activeMode.key === 'SYLLABUS MODE' ? 'Ask a question about your syllabus...' : 'Ask anything...'}
-                                    className="flex-1 rounded-xl px-5 py-3.5 text-sm font-medium outline-none"
-                                    style={{ background: 'var(--bg-card-2)', border: '1px solid rgba(124,58,237,0.15)', color: 'var(--text-primary)' }}
-                                    onFocus={e => (e.target.style.borderColor = 'rgba(124,58,237,0.45)')}
-                                    onBlur={e => (e.target.style.borderColor = 'rgba(124,58,237,0.15)')} />
-                                <motion.button whileTap={{ scale: 0.95 }} onClick={handleSend} disabled={loading || !query.trim()}
-                                    className="w-12 h-12 rounded-xl flex items-center justify-center transition-all"
-                                    style={{ background: 'linear-gradient(135deg,#7c3aed,#a855f7)', boxShadow: '0 0 20px rgba(124,58,237,0.4)', opacity: loading || !query.trim() ? 0.5 : 1 }}>
-                                    {loading ? <Loader2 size={18} color="white" className="animate-spin" /> : <Send size={18} color="white" />}
-                                </motion.button>
+                            </>
+                        ) : (
+                            <div className="flex-1 flex flex-col items-center justify-center h-full opacity-30 text-center">
+                                <Plus size={48} className="mb-4" />
+                                <h4 className="text-xl font-black italic">Select or Create a Chat</h4>
+                                <p className="text-xs font-bold mt-2 max-w-xs">StudySync isolates your sessions for focused learning. Start a new chat to begin.</p>
                             </div>
-                        </div>
+                        )}
                     </div>
                 </div>
             </div>
-
-            {/* AI Notes Modal */}
-            <AnimatePresence>
-                {showNotesModal && (
-                    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-                        className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/70 backdrop-blur-sm">
-                        <motion.div initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.9 }}
-                            className="w-full max-w-3xl max-h-[85vh] overflow-y-auto rounded-2xl"
-                            style={{ background: 'var(--bg-card)', border: '1px solid rgba(124,58,237,0.25)', boxShadow: '0 0 60px rgba(124,58,237,0.2)' }}>
-                            <div className="p-6 border-b flex items-center justify-between" style={{ borderColor: 'rgba(124,58,237,0.15)' }}>
-                                <div className="flex items-center gap-3">
-                                    <Sparkles size={18} style={{ color: '#a78bfa' }} />
-                                    <h3 className="text-base font-black text-white">AI Generated Notes</h3>
-                                    <span className="text-[10px] font-black px-2 py-0.5 rounded-lg uppercase tracking-widest"
-                                        style={{ background: 'rgba(124,58,237,0.1)', color: '#a78bfa', border: '1px solid rgba(124,58,237,0.2)' }}>
-                                        {selectedSem} · {userInfo?.department}
-                                    </span>
-                                </div>
-                                <button onClick={() => setShowNotesModal(false)} style={{ color: 'var(--text-muted)' }}><X size={18} /></button>
-                            </div>
-                            <div className="p-7 space-y-8">
-                                {notesLoading && (
-                                    <div className="flex flex-col items-center justify-center py-20">
-                                        <Loader2 size={36} className="animate-spin mb-4" style={{ color: '#a78bfa' }} />
-                                        <p className="text-sm font-black" style={{ color: 'var(--text-muted)' }}>Generating your study material...</p>
-                                    </div>
-                                )}
-                                {notesError && <div className="p-4 rounded-xl text-sm font-bold" style={{ background: 'rgba(239,68,68,0.1)', color: '#f87171', border: '1px solid rgba(239,68,68,0.2)' }}>{notesError}</div>}
-                                {notesData && !notesLoading && (
-                                    <>
-                                        {/* Summary */}
-                                        <div>
-                                            <h4 className="text-[10px] font-black uppercase tracking-widest mb-3" style={{ color: '#a78bfa' }}>📝 Summary</h4>
-                                            <p className="text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>{notesData.summary}</p>
-                                        </div>
-                                        {/* Key Points */}
-                                        {notesData.key_points?.length > 0 && (
-                                            <div>
-                                                <h4 className="text-[10px] font-black uppercase tracking-widest mb-3" style={{ color: '#34d399' }}>⭐ Key Points</h4>
-                                                <ul className="space-y-2">
-                                                    {notesData.key_points.map((p: string, i: number) => (
-                                                        <li key={i} className="flex gap-2 text-sm" style={{ color: 'var(--text-secondary)' }}>
-                                                            <span className="text-xs font-black text-green-400 mt-0.5">→</span>{p}
-                                                        </li>
-                                                    ))}
-                                                </ul>
-                                            </div>
-                                        )}
-                                        {/* Short Notes */}
-                                        {notesData.short_notes?.length > 0 && (
-                                            <div>
-                                                <h4 className="text-[10px] font-black uppercase tracking-widest mb-3" style={{ color: '#fbbf24' }}>💡 Short Notes</h4>
-                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                                    {notesData.short_notes.map((n: string, i: number) => (
-                                                        <div key={i} className="p-3 rounded-xl text-xs font-medium" style={{ background: 'rgba(251,191,36,0.05)', border: '1px solid rgba(251,191,36,0.15)', color: 'var(--text-secondary)' }}>{n}</div>
-                                                    ))}
-                                                </div>
-                                            </div>
-                                        )}
-                                        {/* Questions */}
-                                        {notesData.questions && (
-                                            <div>
-                                                <h4 className="text-[10px] font-black uppercase tracking-widest mb-4" style={{ color: '#f472b6' }}>❓ Question Bank</h4>
-                                                <div className="space-y-4">
-                                                    {[['2 Mark', notesData.questions.two_mark], ['5 Mark', notesData.questions.five_mark], ['10 Mark', notesData.questions.ten_mark]].map(([label, qs]: any) => (
-                                                        qs?.length > 0 && (
-                                                            <div key={label as string}>
-                                                                <p className="text-[10px] font-black uppercase tracking-widest mb-2" style={{ color: 'var(--text-muted)' }}>{label}</p>
-                                                                <ul className="space-y-1.5">
-                                                                    {qs.map((q: string, qi: number) => (
-                                                                        <li key={qi} className="flex gap-2 text-sm" style={{ color: 'var(--text-secondary)' }}>
-                                                                            <span className="text-xs font-black" style={{ color: '#f472b6' }}>{qi + 1}.</span>{q}
-                                                                        </li>
-                                                                    ))}
-                                                                </ul>
-                                                            </div>
-                                                        )
-                                                    ))}
-                                                </div>
-                                            </div>
-                                        )}
-                                    </>
-                                )}
-                            </div>
-                        </motion.div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
-
-            {/* Topic Breakdown Modal */}
-            <AnimatePresence>
-                {showTopicModal && (
-                    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-                        className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/70 backdrop-blur-sm">
-                        <motion.div initial={{ scale: 0.9, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.9 }}
-                            className="w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-2xl"
-                            style={{ background: 'var(--bg-card)', border: '1px solid rgba(236,72,153,0.25)', boxShadow: '0 0 60px rgba(236,72,153,0.15)' }}>
-                            <div className="p-6 border-b flex items-center justify-between" style={{ borderColor: 'rgba(236,72,153,0.15)' }}>
-                                <div className="flex items-center gap-3">
-                                    <BarChart2 size={18} style={{ color: '#f472b6' }} />
-                                    <h3 className="text-base font-black text-white">Topic Breakdown</h3>
-                                    <span className="text-[10px] font-black px-2 py-0.5 rounded-lg uppercase tracking-widest"
-                                        style={{ background: 'rgba(236,72,153,0.1)', color: '#f472b6', border: '1px solid rgba(236,72,153,0.2)' }}>
-                                        {topicSubject}
-                                    </span>
-                                </div>
-                                <button onClick={() => setShowTopicModal(false)} style={{ color: 'var(--text-muted)' }}><X size={18} /></button>
-                            </div>
-                            <div className="p-7 space-y-6">
-                                {topicLoading && (
-                                    <div className="flex flex-col items-center justify-center py-16">
-                                        <Loader2 size={36} className="animate-spin mb-4" style={{ color: '#f472b6' }} />
-                                        <p className="text-sm font-black" style={{ color: 'var(--text-muted)' }}>Analysing subject content...</p>
-                                    </div>
-                                )}
-                                {topicData?.error && <div className="p-4 rounded-xl text-sm font-bold" style={{ background: 'rgba(239,68,68,0.1)', color: '#f87171', border: '1px solid rgba(239,68,68,0.2)' }}>{topicData.error}</div>}
-                                {topicData && !topicLoading && !topicData.error && (
-                                    <>
-                                        {topicData.important_topics?.map((t: any) => (
-                                            <div key={t.topic} className="p-5 rounded-2xl space-y-3" style={{ background: 'rgba(236,72,153,0.04)', border: '1px solid rgba(236,72,153,0.12)' }}>
-                                                <div className="flex items-center justify-between">
-                                                    <p className="text-sm font-black text-white">{t.topic}</p>
-                                                    <span className="text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-widest"
-                                                        style={{ background: `${relevanceColor(t.exam_relevance)}15`, color: relevanceColor(t.exam_relevance), border: `1px solid ${relevanceColor(t.exam_relevance)}30` }}>
-                                                        {t.exam_relevance}
-                                                    </span>
-                                                </div>
-                                                <div className="flex flex-wrap gap-2">
-                                                    {t.subtopics?.map((s: string) => (
-                                                        <span key={s} className="text-[10px] font-bold px-2.5 py-1 rounded-lg" style={{ background: 'rgba(255,255,255,0.04)', color: 'var(--text-muted)', border: '1px solid rgba(255,255,255,0.06)' }}>{s}</span>
-                                                    ))}
-                                                </div>
-                                            </div>
-                                        ))}
-                                        {topicData.exam_tips?.length > 0 && (
-                                            <div>
-                                                <h4 className="text-[10px] font-black uppercase tracking-widest mb-3" style={{ color: '#fbbf24' }}>💡 Exam Tips</h4>
-                                                <ul className="space-y-2">
-                                                    {topicData.exam_tips.map((tip: string, i: number) => (
-                                                        <li key={i} className="text-sm flex gap-2" style={{ color: 'var(--text-secondary)' }}><span style={{ color: '#fbbf24' }}>→</span>{tip}</li>
-                                                    ))}
-                                                </ul>
-                                            </div>
-                                        )}
-                                    </>
-                                )}
-                            </div>
-                        </motion.div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
         </DashboardLayout>
     );
 };
